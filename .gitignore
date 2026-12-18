@@ -22,8 +22,6 @@ Plugins/*/Intermediate/
 *.xcworkspace
 
 # Компиляция
-*.obj
-*.o
 *.pdb
 *.dll
 *.exe
