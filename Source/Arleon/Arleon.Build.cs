@@ -43,7 +43,8 @@ public class Arleon : ModuleRules
 			"Arleon/Variant_SideScrolling/Interfaces",
 			"Arleon/Variant_SideScrolling/UI",
 			"Arleon/Magic",
-			"Arleon/Magic/Spells"
+			"Arleon/Magic/Spells",
+			"Arleon/Magic/Souls"
 		});
 
 		// Uncomment if you are using Slate UI

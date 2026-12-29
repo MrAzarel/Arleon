@@ -131,6 +131,14 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Death")
 	float DeathRemovalTime = 5.0f;
 
+	/** Arleon: сколько душ остаётся над телом (чудовище 20–35, человек 30). */
+	UPROPERTY(EditAnywhere, Category="Souls")
+	int32 SoulValue = 25;
+
+	/** Arleon: падение кармы при сборе души (чудовище −1, человек −5). */
+	UPROPERTY(EditAnywhere, Category="Souls")
+	float SoulKarmaCost = 1.0f;
+
 	/** Enemy death timer */
 	FTimerHandle DeathTimer;
 

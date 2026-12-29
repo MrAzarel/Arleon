@@ -17,6 +17,7 @@ class UAbilitySystemComponent;
 class USoulAttributeSet;
 class UGlyphCastComponent;
 class UGlyphRuneDisplayComponent;
+class USoulHarvestComponent;
 class UInputMappingContext;
 class UAnimSequenceBase;
 struct FInputActionValue;
@@ -55,6 +56,10 @@ class AArleonCharacter : public ACharacter, public IAbilitySystemInterface, publ
 	/** Руны в воздухе перед героем */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UGlyphRuneDisplayComponent> RuneDisplay;
+
+	/** Сбор (F) и отпускание (V) душ */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<USoulHarvestComponent> SoulHarvest;
 	
 protected:
 
@@ -107,6 +112,14 @@ public:
 	void UnlockAllGlyphs();
 
 	FORCEINLINE UGlyphCastComponent* GetGlyphCast() const { return GlyphCast; }
+
+	/** Чит: кольцо травы с душами вокруг героя. SpawnPlants 12 — дикая, SpawnPlants 12 1 — засеянная. */
+	UFUNCTION(Exec)
+	void SpawnPlants(int32 Count = 12, int32 bCultivated = 0);
+
+	/** Чит: изменить карму, например AddKarma -60. */
+	UFUNCTION(Exec)
+	void AddKarma(float Delta);
 
 	/** Перекат в духе Ведьмака 3: ~4 м, резкий старт и замедление в конце. Alt и B на геймпаде. */
 	UFUNCTION(BlueprintCallable, Category="Dodge")

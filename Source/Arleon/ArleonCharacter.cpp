@@ -16,6 +16,8 @@
 #include "Magic/SoulAttributeSet.h"
 #include "Magic/GlyphCastComponent.h"
 #include "Magic/GlyphRuneDisplayComponent.h"
+#include "Magic/Souls/SoulHarvestComponent.h"
+#include "Magic/Souls/KarmaSubsystem.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "Animation/AnimInstance.h"
@@ -74,6 +76,8 @@ AArleonCharacter::AArleonCharacter()
 	RuneDisplay = CreateDefaultSubobject<UGlyphRuneDisplayComponent>(TEXT("RuneDisplay"));
 	RuneDisplay->SetupAttachment(RootComponent);
 
+	SoulHarvest = CreateDefaultSubobject<USoulHarvestComponent>(TEXT("SoulHarvest"));
+
 	// Анимации переката в шаблоне нет: пока кувырок делается процедурно (bProceduralRoll).
 
 	// Note: The skeletal mesh and anim blueprint references on the Mesh component (inherited from Character) 
@@ -99,6 +103,7 @@ void AArleonCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 		// Руны и избранное: клавиши создаются в самом компоненте
 		APlayerController* PC = Cast<APlayerController>(GetController());
 		GlyphCast->SetupInput(EnhancedInputComponent, PC);
+		SoulHarvest->SetupInput(EnhancedInputComponent, PC);
 
 		// Уворот: Alt и B на геймпаде, тоже без ассетов
 		if (!DodgeAction)
@@ -218,6 +223,7 @@ void AArleonCharacter::ApplyDamage(float Damage, AActor* DamageCauser, const FVe
 
 	// Удар во время жеста срывает заклинание, во время ввода — ломает.
 	GlyphCast->NotifyCasterHit();
+	SoulHarvest->NotifyOwnerHit();
 
 	const float Health = AbilitySystem->GetNumericAttributeBase(USoulAttributeSet::GetHealthAttribute());
 	AbilitySystem->SetNumericAttributeBase(USoulAttributeSet::GetHealthAttribute(), FMath::Max(0.f, Health - Damage));
@@ -257,6 +263,19 @@ void AArleonCharacter::AddSouls(int32 Amount)
 {
 	const float Souls = AbilitySystem->GetNumericAttributeBase(USoulAttributeSet::GetSoulsAttribute());
 	AbilitySystem->SetNumericAttributeBase(USoulAttributeSet::GetSoulsAttribute(), Souls + Amount);
+}
+
+void AArleonCharacter::SpawnPlants(int32 Count, int32 bCultivated)
+{
+	SoulHarvest->SpawnTestPlants(Count > 0 ? FMath::Min(Count, 64) : 12, 250.f, bCultivated != 0);
+}
+
+void AArleonCharacter::AddKarma(float Delta)
+{
+	if (UKarmaSubsystem* Karma = UKarmaSubsystem::Get(this))
+	{
+		Karma->AddKarma(Delta, TEXT("чит"));
+	}
 }
 
 void AArleonCharacter::UnlockAllGlyphs()

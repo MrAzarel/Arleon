@@ -3,6 +3,7 @@
 
 
 #include "CombatEnemy.h"
+#include "Souls/SoulActor.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "CombatAIController.h"
@@ -243,6 +244,9 @@ void ACombatEnemy::HandleDeath()
 
 	// enable full ragdoll physics
 	GetMesh()->SetSimulatePhysics(true);
+
+	// Arleon: над телом остаётся душа
+	ASoulActor::SpawnSoul(GetWorld(), GetActorLocation(), SoulValue, SoulKarmaCost, NSLOCTEXT("Arleon", "MonsterSoul", "Чудовище"));
 
 	// call the died delegate to notify any subscribers
 	OnEnemyDied.Broadcast();
