@@ -108,43 +108,58 @@ public:
 
 	FORCEINLINE UGlyphCastComponent* GetGlyphCast() const { return GlyphCast; }
 
-	/** Уворот: рывок в сторону движения или назад, если стоим. По умолчанию Alt и B на геймпаде. */
+	/** Перекат в духе Ведьмака 3: ~4 м, резкий старт и замедление в конце. Alt и B на геймпаде. */
 	UFUNCTION(BlueprintCallable, Category="Dodge")
 	void Dodge();
 
 	UFUNCTION(BlueprintPure, Category="Dodge")
 	bool IsDodging() const { return bIsDodging; }
 
+	virtual void Tick(float DeltaSeconds) override;
+
 protected:
 
 	bool bIsDead = false;
 
-	// ---- Уворот ----
+	// ---- Перекат ----
 
-	/** Скорость рывка, см/с. */
+	/** Дистанция переката, см. */
 	UPROPERTY(EditAnywhere, Category="Dodge")
-	float DodgeSpeed = 1300.f;
+	float DodgeDistance = 380.f;
 
-	/** Сколько длится рывок (в это время трение отключено). */
+	/** Длительность переката, с. */
 	UPROPERTY(EditAnywhere, Category="Dodge")
-	float DodgeDuration = 0.35f;
+	float DodgeDuration = 0.7f;
 
-	/** Неуязвимость с начала рывка. */
+	/** Насколько резкий старт: 1 — равномерно, 2–3 — быстро в начале и плавное торможение. */
+	UPROPERTY(EditAnywhere, Category="Dodge", meta=(ClampMin="1", ClampMax="4"))
+	float DodgeEaseExponent = 2.f;
+
+	/** Неуязвимость с начала переката. */
 	UPROPERTY(EditAnywhere, Category="Dodge")
-	float DodgeInvulnerableTime = 0.3f;
+	float DodgeInvulnerableTime = 0.45f;
 
+	/** Пауза после окончания переката до следующего. */
 	UPROPERTY(EditAnywhere, Category="Dodge")
-	float DodgeCooldown = 0.7f;
+	float DodgeRecovery = 0.25f;
 
-	/** Анимация-заглушка из шаблона Platforming. */
+	/** Анимация переката. Пусто — временный процедурный кувырок меша. */
 	UPROPERTY(EditAnywhere, Category="Dodge")
 	TSoftObjectPtr<UAnimSequenceBase> DodgeAnimation;
 
+	/** Процедурный кувырок, пока нет анимации переката. */
+	UPROPERTY(EditAnywhere, Category="Dodge")
+	bool bProceduralRoll = true;
+
 	bool bIsDodging = false;
+	bool bDodgeBackward = false;
+	FVector DodgeDirection = FVector::ForwardVector;
+	float DodgeElapsed = 0.f;
 	double DodgeStartTime = -100.0;
+	double DodgeEndTime = -100.0;
 	float SavedGroundFriction = 8.f;
 	float SavedBrakingDeceleration = 2000.f;
-	FTimerHandle DodgeTimer;
+	FTransform MeshBaseRelativeTransform;
 
 	void EndDodge();
 

@@ -74,7 +74,7 @@ AArleonCharacter::AArleonCharacter()
 	RuneDisplay = CreateDefaultSubobject<UGlyphRuneDisplayComponent>(TEXT("RuneDisplay"));
 	RuneDisplay->SetupAttachment(RootComponent);
 
-	DodgeAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Jump/MM_Dash.MM_Dash")));
+	// Анимации переката в шаблоне нет: пока кувырок делается процедурно (bProceduralRoll).
 
 	// Note: The skeletal mesh and anim blueprint references on the Mesh component (inherited from Character) 
 	// are set in the derived blueprint asset named ThirdPersonCharacter (to avoid direct content references in C++)
@@ -193,6 +193,8 @@ void AArleonCharacter::BeginPlay()
 
 	AbilitySystem->InitAbilityActorInfo(this, this);
 	GlyphCast->GrantSpellAbilities(AbilitySystem);
+
+	MeshBaseRelativeTransform = GetMesh()->GetRelativeTransform();
 }
 
 void AArleonCharacter::PossessedBy(AController* NewController)
@@ -267,7 +269,7 @@ void AArleonCharacter::UnlockAllGlyphs()
 }
 
 // ---------------------------------------------------------------------------
-// Уворот
+// Перекат
 
 void AArleonCharacter::Dodge()
 {
@@ -275,12 +277,12 @@ void AArleonCharacter::Dodge()
 	{
 		return;
 	}
-	if (GetWorld()->GetTimeSeconds() - DodgeStartTime < DodgeCooldown)
+	if (GetWorld()->GetTimeSeconds() - DodgeEndTime < DodgeRecovery)
 	{
 		return;
 	}
 
-	// Во время жеста или слома увернуться нельзя, а ввод рун уворот отменяет.
+	// Во время жеста или слома перекатиться нельзя, а ввод рун перекат отменяет.
 	const EGlyphCastState CastState = GlyphCast->GetState();
 	if (CastState == EGlyphCastState::Gesturing || CastState == EGlyphCastState::Broken)
 	{
@@ -288,16 +290,17 @@ void AArleonCharacter::Dodge()
 	}
 	GlyphCast->CancelInput();
 
-	// Направление: куда жмёт игрок, иначе шаг назад от камеры.
-	FVector Direction = GetLastMovementInputVector().GetSafeNormal2D();
-	const bool bBackstep = Direction.IsNearlyZero();
-	if (bBackstep)
+	// Направление: куда жмёт игрок, иначе назад от камеры.
+	DodgeDirection = GetLastMovementInputVector().GetSafeNormal2D();
+	bDodgeBackward = DodgeDirection.IsNearlyZero();
+	if (bDodgeBackward)
 	{
 		const float Yaw = GetController() ? GetController()->GetControlRotation().Yaw : GetActorRotation().Yaw;
-		Direction = -FRotator(0.f, Yaw, 0.f).Vector();
+		DodgeDirection = -FRotator(0.f, Yaw, 0.f).Vector();
 	}
 
 	bIsDodging = true;
+	DodgeElapsed = 0.f;
 	DodgeStartTime = GetWorld()->GetTimeSeconds();
 
 	UCharacterMovementComponent* Movement = GetCharacterMovement();
@@ -305,37 +308,69 @@ void AArleonCharacter::Dodge()
 	SavedBrakingDeceleration = Movement->BrakingDecelerationWalking;
 	Movement->GroundFriction = 0.f;
 	Movement->BrakingDecelerationWalking = 0.f;
+	Movement->bOrientRotationToMovement = false;
 
-	if (bBackstep)
-	{
-		// Шаг назад: не разворачиваться спиной к врагу.
-		Movement->bOrientRotationToMovement = false;
-	}
-	else
-	{
-		SetActorRotation(Direction.Rotation());
-	}
-	LaunchCharacter(Direction * DodgeSpeed, true, false);
+	// Кувырок вперёд — лицом по направлению, назад — лицом к камере.
+	SetActorRotation(bDodgeBackward ? (-DodgeDirection).Rotation() : DodgeDirection.Rotation());
 
 	if (UAnimSequenceBase* Anim = DodgeAnimation.LoadSynchronous())
 	{
 		if (UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance())
 		{
-			const float Rate = FMath::Clamp(Anim->GetPlayLength() / DodgeDuration, 1.f, 2.5f);
+			const float Rate = FMath::Max(0.1f, Anim->GetPlayLength() / DodgeDuration);
 			AnimInstance->PlaySlotAnimationAsDynamicMontage(Anim, TEXT("DefaultSlot"), 0.05f, 0.15f, Rate);
 		}
 	}
+}
 
-	GetWorldTimerManager().SetTimer(DodgeTimer, this, &AArleonCharacter::EndDodge, DodgeDuration, false);
+void AArleonCharacter::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	if (!bIsDodging)
+	{
+		return;
+	}
+
+	DodgeElapsed += DeltaSeconds;
+	const float Duration = FMath::Max(DodgeDuration, KINDA_SMALL_NUMBER);
+	const float X = FMath::Clamp(DodgeElapsed / Duration, 0.f, 1.f);
+
+	// Путь s(x) = D * (1 - (1 - x)^n): быстрый старт, плавное торможение, ровно D за время переката.
+	// Скорость — производная пути.
+	const float N = DodgeEaseExponent;
+	const float Speed = DodgeDistance * N * FMath::Pow(1.f - X, N - 1.f) / Duration;
+
+	UCharacterMovementComponent* Movement = GetCharacterMovement();
+	Movement->Velocity = FVector(DodgeDirection.X * Speed, DodgeDirection.Y * Speed, Movement->Velocity.Z);
+
+	if (bProceduralRoll && DodgeAnimation.IsNull())
+	{
+		// Временный кувырок: меш поворачивается на 360° вокруг центра капсулы.
+		const float Angle = 360.f * FMath::InterpEaseInOut(0.f, 1.f, X, 2.f) * (bDodgeBackward ? 1.f : -1.f);
+		const FTransform Roll(FRotator(Angle, 0.f, 0.f));
+		GetMesh()->SetRelativeTransform(MeshBaseRelativeTransform * Roll);
+	}
+
+	if (X >= 1.f)
+	{
+		EndDodge();
+	}
 }
 
 void AArleonCharacter::EndDodge()
 {
 	bIsDodging = false;
+	DodgeEndTime = GetWorld()->GetTimeSeconds();
+
 	UCharacterMovementComponent* Movement = GetCharacterMovement();
 	Movement->GroundFriction = SavedGroundFriction;
 	Movement->BrakingDecelerationWalking = SavedBrakingDeceleration;
 	Movement->bOrientRotationToMovement = true;
-	// Гасим остаток скорости, чтобы рывок не превращался в скольжение.
-	Movement->Velocity *= 0.3f;
+	Movement->Velocity = FVector(0.f, 0.f, Movement->Velocity.Z);
+
+	if (bProceduralRoll && DodgeAnimation.IsNull())
+	{
+		GetMesh()->SetRelativeTransform(MeshBaseRelativeTransform);
+	}
 }
