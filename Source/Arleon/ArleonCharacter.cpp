@@ -12,6 +12,11 @@
 #include "EnhancedInputSubsystems.h"
 #include "InputActionValue.h"
 #include "Arleon.h"
+#include "AbilitySystemComponent.h"
+#include "Magic/SoulAttributeSet.h"
+#include "Magic/GlyphCastComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "GameFramework/PlayerController.h"
 
 AArleonCharacter::AArleonCharacter()
 {
@@ -39,13 +44,25 @@ AArleonCharacter::AArleonCharacter()
 	// Create a camera boom (pulls in towards the player if there is a collision)
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
 	CameraBoom->SetupAttachment(RootComponent);
-	CameraBoom->TargetArmLength = 400.0f;
+	// Камера из-за правого плеча: 3,8 м назад, 0,6 м вправо, около 1,7 м над землёй.
+	// При вводе рун GlyphCastComponent приближает её до 3,0 м.
+	CameraBoom->TargetArmLength = 380.0f;
+	CameraBoom->SocketOffset = FVector(0.0f, 60.0f, 0.0f);
+	CameraBoom->TargetOffset = FVector(0.0f, 0.0f, 75.0f);
 	CameraBoom->bUsePawnControlRotation = true;
+	CameraBoom->bEnableCameraLag = true;
+	CameraBoom->CameraLagSpeed = 12.0f;
 
 	// Create a follow camera
 	FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
 	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
 	FollowCamera->bUsePawnControlRotation = false;
+
+	// Магия душ
+	AbilitySystem = CreateDefaultSubobject<UAbilitySystemComponent>(TEXT("AbilitySystem"));
+	SoulAttributes = CreateDefaultSubobject<USoulAttributeSet>(TEXT("SoulAttributes"));
+	GlyphCast = CreateDefaultSubobject<UGlyphCastComponent>(TEXT("GlyphCast"));
+	GlyphCast->SetCameraBoom(CameraBoom);
 
 	// Note: The skeletal mesh and anim blueprint references on the Mesh component (inherited from Character) 
 	// are set in the derived blueprint asset named ThirdPersonCharacter (to avoid direct content references in C++)
@@ -66,6 +83,9 @@ void AArleonCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 
 		// Looking
 		EnhancedInputComponent->BindAction(LookAction, ETriggerEvent::Triggered, this, &AArleonCharacter::Look);
+
+		// Руны и избранное: клавиши создаются в самом компоненте
+		GlyphCast->SetupInput(EnhancedInputComponent, Cast<APlayerController>(GetController()));
 	}
 	else
 	{
@@ -131,4 +151,80 @@ void AArleonCharacter::DoJumpEnd()
 {
 	// signal the character to stop jumping
 	StopJumping();
+}
+
+// ---------------------------------------------------------------------------
+// Магия душ
+
+void AArleonCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+
+	AbilitySystem->InitAbilityActorInfo(this, this);
+	GlyphCast->GrantSpellAbilities(AbilitySystem);
+}
+
+void AArleonCharacter::PossessedBy(AController* NewController)
+{
+	Super::PossessedBy(NewController);
+	AbilitySystem->InitAbilityActorInfo(this, this);
+}
+
+void AArleonCharacter::ApplyDamage(float Damage, AActor* DamageCauser, const FVector& DamageLocation, const FVector& DamageImpulse)
+{
+	if (bIsDead || Damage <= 0.f)
+	{
+		return;
+	}
+
+	// Удар во время жеста срывает заклинание, во время ввода — ломает.
+	GlyphCast->NotifyCasterHit();
+
+	const float Health = AbilitySystem->GetNumericAttributeBase(USoulAttributeSet::GetHealthAttribute());
+	AbilitySystem->SetNumericAttributeBase(USoulAttributeSet::GetHealthAttribute(), FMath::Max(0.f, Health - Damage));
+	GetCharacterMovement()->AddImpulse(DamageImpulse, true);
+
+	if (AbilitySystem->GetNumericAttribute(USoulAttributeSet::GetHealthAttribute()) <= 0.f)
+	{
+		HandleDeath();
+	}
+}
+
+void AArleonCharacter::HandleDeath()
+{
+	if (bIsDead)
+	{
+		return;
+	}
+	bIsDead = true;
+	UE_LOG(LogArleon, Log, TEXT("Герой погиб"));
+
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		DisableInput(PC);
+	}
+	GetCharacterMovement()->DisableMovement();
+	GetMesh()->SetCollisionProfileName(TEXT("Ragdoll"));
+	GetMesh()->SetSimulatePhysics(true);
+}
+
+void AArleonCharacter::ApplyHealing(float Healing, AActor* Healer)
+{
+	const float Health = AbilitySystem->GetNumericAttributeBase(USoulAttributeSet::GetHealthAttribute());
+	AbilitySystem->SetNumericAttributeBase(USoulAttributeSet::GetHealthAttribute(), Health + Healing);
+}
+
+void AArleonCharacter::AddSouls(int32 Amount)
+{
+	const float Souls = AbilitySystem->GetNumericAttributeBase(USoulAttributeSet::GetSoulsAttribute());
+	AbilitySystem->SetNumericAttributeBase(USoulAttributeSet::GetSoulsAttribute(), Souls + Amount);
+}
+
+void AArleonCharacter::UnlockAllGlyphs()
+{
+	for (int32 i = 1; i <= 6; ++i)
+	{
+		GlyphCast->UnlockGlyph(static_cast<EGlyph>(i));
+	}
+	GlyphCast->SetUnlockedFavoriteSlots(3);
 }

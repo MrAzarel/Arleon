@@ -19,7 +19,10 @@ public class Arleon : ModuleRules
 			"StateTreeModule",
 			"GameplayStateTreeModule",
 			"UMG",
-			"Slate"
+			"Slate",
+			"GameplayAbilities",
+			"GameplayTags",
+			"GameplayTasks"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] { });
@@ -38,7 +41,9 @@ public class Arleon : ModuleRules
 			"Arleon/Variant_SideScrolling/AI",
 			"Arleon/Variant_SideScrolling/Gameplay",
 			"Arleon/Variant_SideScrolling/Interfaces",
-			"Arleon/Variant_SideScrolling/UI"
+			"Arleon/Variant_SideScrolling/UI",
+			"Arleon/Magic",
+			"Arleon/Magic/Spells"
 		});
 
 		// Uncomment if you are using Slate UI

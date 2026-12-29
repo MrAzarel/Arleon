@@ -1,0 +1,137 @@
+// Arleon — базовые способности-заклинания магии душ.
+// Каждое заклинание книги — отдельный класс-наследник. Числа можно править
+// в Blueprint-наследнике (Class Defaults), не трогая C++.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Abilities/GameplayAbility.h"
+#include "SoulSpellAbility.generated.h"
+
+class ACharacter;
+
+/**
+ * База для всех заклинаний душ.
+ * Души списывает UGlyphCastComponent до активации, поэтому здесь нет Cost GE.
+ */
+UCLASS(Abstract)
+class USoulSpellAbility : public UGameplayAbility
+{
+	GENERATED_BODY()
+
+public:
+	USoulSpellAbility();
+
+	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+		const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
+
+protected:
+	/** Сам эффект заклинания. Вызывается один раз при активации. */
+	virtual void ExecuteSpell(ACharacter* Caster) {}
+
+	/** Событие для Blueprint: звуки, Niagara и т. п. Вызывается после ExecuteSpell. */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Spell")
+	void OnSpellExecuted(ACharacter* Caster);
+
+	/** Точка прицела: луч из камеры, потом из груди героя в эту точку. */
+	bool GetAim(const ACharacter* Caster, float Range, FVector& OutStart, FVector& OutEnd) const;
+
+	/** Урон по цели: через ICombatDamageable из шаблона, иначе через обычный ApplyDamage. */
+	void DealDamage(ACharacter* Caster, AActor* Target, float Damage, const FVector& HitLocation, const FVector& Impulse) const;
+
+	/** Рисовать отладочные линии и сферы (пока нет эффектов). */
+	UPROPERTY(EditDefaultsOnly, Category = "Spell|Debug")
+	bool bDrawDebug = true;
+};
+
+/** Снаряд-луч: Искра души, Копьё души. */
+UCLASS(Abstract)
+class USoulBoltSpell : public USoulSpellAbility
+{
+	GENERATED_BODY()
+
+protected:
+	virtual void ExecuteSpell(ACharacter* Caster) override;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Spell")
+	float Damage = 20.f;
+
+	/** Дальность в см. */
+	UPROPERTY(EditDefaultsOnly, Category = "Spell")
+	float Range = 3000.f;
+
+	/** Пробивает всех врагов на линии до стены. */
+	UPROPERTY(EditDefaultsOnly, Category = "Spell")
+	bool bPiercing = false;
+
+	/** Отбрасывание при попадании (см/с). */
+	UPROPERTY(EditDefaultsOnly, Category = "Spell")
+	float KnockbackImpulse = 150.f;
+};
+
+/** Удар по области вокруг героя: Толчок (конус), Ударная волна (кольцо). */
+UCLASS(Abstract)
+class USoulBlastSpell : public USoulSpellAbility
+{
+	GENERATED_BODY()
+
+protected:
+	virtual void ExecuteSpell(ACharacter* Caster) override;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Spell")
+	float Damage = 10.f;
+
+	/** Радиус в см. */
+	UPROPERTY(EditDefaultsOnly, Category = "Spell")
+	float Radius = 400.f;
+
+	/** Половина угла конуса в градусах. 180 = круг вокруг героя. */
+	UPROPERTY(EditDefaultsOnly, Category = "Spell", meta = (ClampMin = "1", ClampMax = "180"))
+	float ConeHalfAngle = 45.f;
+
+	/** Сила отбрасывания от героя (см/с). */
+	UPROPERTY(EditDefaultsOnly, Category = "Spell")
+	float KnockbackImpulse = 900.f;
+
+	/** Подброс вверх (см/с). */
+	UPROPERTY(EditDefaultsOnly, Category = "Spell")
+	float LiftImpulse = 300.f;
+};
+
+// ---- Стартовые заклинания (связки — из книги заклинаний) ----
+
+/** 1 — Искра души: сгусток по прицелу, 20 урона. */
+UCLASS()
+class USpell_SoulSpark : public USoulBoltSpell
+{
+	GENERATED_BODY()
+public:
+	USpell_SoulSpark();
+};
+
+/** 1 → 2 — Копьё души: пробивающий снаряд, 45 урона. */
+UCLASS()
+class USpell_SoulSpear : public USoulBoltSpell
+{
+	GENERATED_BODY()
+public:
+	USpell_SoulSpear();
+};
+
+/** 2 — Толчок: конус 4 м, отбрасывает. */
+UCLASS()
+class USpell_Push : public USoulBlastSpell
+{
+	GENERATED_BODY()
+public:
+	USpell_Push();
+};
+
+/** 2 → 1 — Ударная волна: кольцо 5 м, урон и отбрасывание. */
+UCLASS()
+class USpell_ShockWave : public USoulBlastSpell
+{
+	GENERATED_BODY()
+public:
+	USpell_ShockWave();
+};
