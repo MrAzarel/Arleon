@@ -393,7 +393,7 @@ void UGlyphCastComponent::PlayOwnerAnimation(const TSoftObjectPtr<UAnimSequenceB
 	// Ускоряем анимацию, чтобы она уложилась во время жеста, но не быстрее ×3.
 	const float Length = AnimSequence->GetPlayLength();
 	const float Rate = Duration > 0.f ? FMath::Clamp(Length / Duration, 1.f, 3.f) : 1.f;
-	AnimInstance->PlaySlotAnimationAsDynamicMontage(AnimSequence, TEXT("DefaultSlot"), 0.08f, 0.15f, Rate);
+	AnimInstance->PlaySlotAnimationAsDynamicMontage(AnimSequence, GestureSlotName, 0.08f, 0.15f, Rate);
 }
 
 void UGlyphCastComponent::ReleaseSpell()

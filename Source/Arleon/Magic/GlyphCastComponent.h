@@ -227,6 +227,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Glyphs|Animation")
 	TArray<TSoftObjectPtr<UAnimSequenceBase>> GestureAnimations;
 
+	/** Слот, в котором играются жесты. Поставь "UpperBody", когда в ABP появится слот верхней части тела. */
+	UPROPERTY(EditAnywhere, Category = "Glyphs|Animation")
+	FName GestureSlotName = TEXT("DefaultSlot");
+
 	/** Анимация слома: герой отшатывается. */
 	UPROPERTY(EditAnywhere, Category = "Glyphs|Animation")
 	TSoftObjectPtr<UAnimSequenceBase> BrokenAnimation;

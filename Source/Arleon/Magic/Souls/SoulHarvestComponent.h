@@ -82,6 +82,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Souls|Animation")
 	TSoftObjectPtr<UAnimSequenceBase> ReleaseAnimation;
 
+	/** Слот для анимаций сбора: "UpperBody", чтобы герой мог идти во время сбора. */
+	UPROPERTY(EditAnywhere, Category = "Souls|Animation")
+	FName AnimationSlotName = TEXT("DefaultSlot");
+
 	UPROPERTY(EditAnywhere, Category = "Souls|Debug")
 	bool bShowDebugHUD = true;
 

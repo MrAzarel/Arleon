@@ -339,7 +339,7 @@ void USoulHarvestComponent::PlayAnimation(const TSoftObjectPtr<UAnimSequenceBase
 	{
 		if (AnimInstance)
 		{
-			AnimInstance->PlaySlotAnimationAsDynamicMontage(Anim, TEXT("DefaultSlot"), 0.1f, 0.2f, 1.f);
+			AnimInstance->PlaySlotAnimationAsDynamicMontage(Anim, AnimationSlotName, 0.1f, 0.2f, 1.f);
 		}
 	}
 }
