@@ -16,6 +16,9 @@ class UInputAction;
 class UAbilitySystemComponent;
 class USoulAttributeSet;
 class UGlyphCastComponent;
+class UGlyphRuneDisplayComponent;
+class UInputMappingContext;
+class UAnimSequenceBase;
 struct FInputActionValue;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogTemplateCharacter, Log, All);
@@ -48,6 +51,10 @@ class AArleonCharacter : public ACharacter, public IAbilitySystemInterface, publ
 	/** Начертание рун: G, руны 1–6, избранное Q/E/R */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UGlyphCastComponent> GlyphCast;
+
+	/** Руны в воздухе перед героем */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UGlyphRuneDisplayComponent> RuneDisplay;
 	
 protected:
 
@@ -101,9 +108,51 @@ public:
 
 	FORCEINLINE UGlyphCastComponent* GetGlyphCast() const { return GlyphCast; }
 
+	/** Уворот: рывок в сторону движения или назад, если стоим. По умолчанию Alt и B на геймпаде. */
+	UFUNCTION(BlueprintCallable, Category="Dodge")
+	void Dodge();
+
+	UFUNCTION(BlueprintPure, Category="Dodge")
+	bool IsDodging() const { return bIsDodging; }
+
 protected:
 
 	bool bIsDead = false;
+
+	// ---- Уворот ----
+
+	/** Скорость рывка, см/с. */
+	UPROPERTY(EditAnywhere, Category="Dodge")
+	float DodgeSpeed = 1300.f;
+
+	/** Сколько длится рывок (в это время трение отключено). */
+	UPROPERTY(EditAnywhere, Category="Dodge")
+	float DodgeDuration = 0.35f;
+
+	/** Неуязвимость с начала рывка. */
+	UPROPERTY(EditAnywhere, Category="Dodge")
+	float DodgeInvulnerableTime = 0.3f;
+
+	UPROPERTY(EditAnywhere, Category="Dodge")
+	float DodgeCooldown = 0.7f;
+
+	/** Анимация-заглушка из шаблона Platforming. */
+	UPROPERTY(EditAnywhere, Category="Dodge")
+	TSoftObjectPtr<UAnimSequenceBase> DodgeAnimation;
+
+	bool bIsDodging = false;
+	double DodgeStartTime = -100.0;
+	float SavedGroundFriction = 8.f;
+	float SavedBrakingDeceleration = 2000.f;
+	FTimerHandle DodgeTimer;
+
+	void EndDodge();
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> DodgeAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputMappingContext> DodgeMappingContext;
 
 protected:
 

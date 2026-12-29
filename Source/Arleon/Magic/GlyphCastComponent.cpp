@@ -19,11 +19,21 @@
 #include "InputMappingContext.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/App.h"
+#include "Camera/CameraComponent.h"
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimSequenceBase.h"
+#include "GameFramework/Character.h"
+#include "Components/SkeletalMeshComponent.h"
 
 UGlyphCastComponent::UGlyphCastComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.bStartWithTickEnabled = true;
+
+	// Заглушки из шаблона Third Person: удары руками вместо жестов, реакция на удар вместо слома.
+	GestureAnimations.Add(TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Attack/MM_Attack_01.MM_Attack_01"))));
+	GestureAnimations.Add(TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Attack/MM_Attack_02.MM_Attack_02"))));
+	BrokenAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(TEXT("/Game/Characters/Mannequins/Anims/Rifle/HitReact/MM_HitReact_Front_Lgt_01.MM_HitReact_Front_Lgt_01")));
 }
 
 void UGlyphCastComponent::BeginPlay()
@@ -253,6 +263,18 @@ void UGlyphCastComponent::CastFavorite(int32 SlotIndex)
 	StartGesture(Key, FavoriteGestureTimePerGlyph);
 }
 
+void UGlyphCastComponent::CancelInput()
+{
+	if (State != EGlyphCastState::Inputting)
+	{
+		return;
+	}
+	RestoreTime();
+	Sequence.Reset();
+	CooldownEndRealTime = GetWorld()->GetRealTimeSeconds() + 0.3;
+	SetState(EGlyphCastState::Idle);
+}
+
 void UGlyphCastComponent::SetFavoriteSpell(int32 SlotIndex, FName SpellKey)
 {
 	if (SlotIndex < 0 || SlotIndex > 2)
@@ -279,6 +301,7 @@ void UGlyphCastComponent::NotifyCasterHit()
 
 		PendingSpell = NAME_None;
 		Sequence.Reset();
+		GestureSequence.Reset();
 		CooldownEndRealTime = GetWorld()->GetRealTimeSeconds() + ReinputCooldown;
 		SetState(EGlyphCastState::Idle);
 	}
@@ -331,9 +354,46 @@ void UGlyphCastComponent::FinishInput()
 void UGlyphCastComponent::StartGesture(FName Key, float TimePerGlyph)
 {
 	PendingSpell = Key;
-	PhaseTimeRemaining = TimePerGlyph * ArleonGlyphs::KeyLength(Key);
+	GestureSequence = ArleonGlyphs::ParseSpellKey(Key);
+	ActiveTimePerGlyph = TimePerGlyph;
+	GestureElapsed = 0.f;
+	GestureIndex = INDEX_NONE;
+	PhaseTimeRemaining = TimePerGlyph * GestureSequence.Num();
 	SetState(EGlyphCastState::Gesturing);
 	OnGestureStarted.Broadcast(Key, PhaseTimeRemaining);
+	UpdateGesture(0.f); // сразу показать первую руну
+}
+
+void UGlyphCastComponent::UpdateGesture(float DeltaTime)
+{
+	GestureElapsed += DeltaTime;
+	const int32 NewIndex = FMath::Min(FMath::FloorToInt(GestureElapsed / FMath::Max(ActiveTimePerGlyph, KINDA_SMALL_NUMBER)), GestureSequence.Num() - 1);
+	if (NewIndex != GestureIndex && GestureSequence.IsValidIndex(NewIndex))
+	{
+		GestureIndex = NewIndex;
+		OnGestureGlyph.Broadcast(GestureIndex, GestureSequence[GestureIndex]);
+
+		if (GestureAnimations.Num() > 0)
+		{
+			PlayOwnerAnimation(GestureAnimations[GestureIndex % GestureAnimations.Num()], ActiveTimePerGlyph);
+		}
+	}
+}
+
+void UGlyphCastComponent::PlayOwnerAnimation(const TSoftObjectPtr<UAnimSequenceBase>& Animation, float Duration) const
+{
+	const ACharacter* Character = Cast<ACharacter>(GetOwner());
+	UAnimInstance* AnimInstance = Character && Character->GetMesh() ? Character->GetMesh()->GetAnimInstance() : nullptr;
+	UAnimSequenceBase* AnimSequence = Animation.LoadSynchronous();
+	if (!AnimInstance || !AnimSequence)
+	{
+		return;
+	}
+
+	// Ускоряем анимацию, чтобы она уложилась во время жеста, но не быстрее ×3.
+	const float Length = AnimSequence->GetPlayLength();
+	const float Rate = Duration > 0.f ? FMath::Clamp(Length / Duration, 1.f, 3.f) : 1.f;
+	AnimInstance->PlaySlotAnimationAsDynamicMontage(AnimSequence, TEXT("DefaultSlot"), 0.08f, 0.15f, Rate);
 }
 
 void UGlyphCastComponent::ReleaseSpell()
@@ -341,6 +401,7 @@ void UGlyphCastComponent::ReleaseSpell()
 	const FName Key = PendingSpell;
 	PendingSpell = NAME_None;
 	Sequence.Reset();
+	GestureSequence.Reset();
 	CooldownEndRealTime = GetWorld()->GetRealTimeSeconds() + ReinputCooldown;
 	SetState(EGlyphCastState::Idle);
 
@@ -371,6 +432,7 @@ void UGlyphCastComponent::BreakSpell()
 	PhaseTimeRemaining = BrokenStunTime;
 	SetState(EGlyphCastState::Broken);
 	OnSpellBroken.Broadcast(Attempted);
+	PlayOwnerAnimation(BrokenAnimation, BrokenStunTime);
 	UE_LOG(LogArleon, Log, TEXT("Слом заклинания: '%s'"), *Attempted.ToString());
 }
 
@@ -415,6 +477,7 @@ void UGlyphCastComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		break;
 
 	case EGlyphCastState::Gesturing:
+		UpdateGesture(DeltaTime);
 		PhaseTimeRemaining -= DeltaTime;
 		if (PhaseTimeRemaining <= 0.f)
 		{
@@ -437,6 +500,7 @@ void UGlyphCastComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	}
 
 	UpdateCamera();
+	UpdateScreenEffect();
 
 	if (bShowDebugHUD)
 	{
@@ -454,6 +518,46 @@ void UGlyphCastComponent::UpdateCamera()
 	const float RealDelta = static_cast<float>(FApp::GetDeltaTime());
 	const float Target = State == EGlyphCastState::Inputting ? InputArmLength : DefaultArmLength;
 	CameraBoom->TargetArmLength = FMath::FInterpTo(CameraBoom->TargetArmLength, Target, RealDelta, CameraInterpSpeed);
+}
+
+void UGlyphCastComponent::UpdateScreenEffect()
+{
+	if (!Camera)
+	{
+		return;
+	}
+
+	const float RealDelta = static_cast<float>(FApp::GetDeltaTime());
+	const float TargetAlpha = State == EGlyphCastState::Inputting ? 1.f : 0.f;
+	ScreenEffectAlpha = FMath::FInterpTo(ScreenEffectAlpha, TargetAlpha, RealDelta, ScreenEffectInterpSpeed);
+
+	FPostProcessSettings& PP = Camera->PostProcessSettings;
+	if (ScreenEffectAlpha < 0.001f)
+	{
+		PP.bOverride_ColorSaturation = false;
+		PP.bOverride_ColorGain = false;
+		PP.bOverride_VignetteIntensity = false;
+		PP.bOverride_SceneFringeIntensity = false;
+		return;
+	}
+
+	// Чем меньше осталось времени, тем сильнее кадр теряет цвет и темнеет по краям.
+	const float TimeFraction = State == EGlyphCastState::Inputting
+		? 1.f - GetInputTimeRemaining() / FMath::Max(MaxInputRealTime, KINDA_SMALL_NUMBER)
+		: 1.f;
+	const float A = ScreenEffectAlpha;
+	const float Saturation = FMath::Lerp(1.f, FMath::Lerp(SaturationAtStart, SaturationAtTimeout, TimeFraction), A);
+	const float Vignette = FMath::Lerp(0.4f, FMath::Lerp(VignetteAtStart, VignetteAtTimeout, TimeFraction), A);
+	const FLinearColor Tint = FMath::Lerp(FLinearColor::White, InputTint, A);
+
+	PP.bOverride_ColorSaturation = true;
+	PP.ColorSaturation = FVector4(Saturation, Saturation, Saturation, 1.f);
+	PP.bOverride_ColorGain = true;
+	PP.ColorGain = FVector4(Tint.R, Tint.G, Tint.B, 1.f);
+	PP.bOverride_VignetteIntensity = true;
+	PP.VignetteIntensity = Vignette;
+	PP.bOverride_SceneFringeIntensity = true;
+	PP.SceneFringeIntensity = FringeIntensity * A;
 }
 
 void UGlyphCastComponent::DrawDebugHUD() const

@@ -15,6 +15,12 @@
 #include "AbilitySystemComponent.h"
 #include "Magic/SoulAttributeSet.h"
 #include "Magic/GlyphCastComponent.h"
+#include "Magic/GlyphRuneDisplayComponent.h"
+#include "InputAction.h"
+#include "InputMappingContext.h"
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimSequenceBase.h"
+#include "TimerManager.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/PlayerController.h"
 
@@ -63,6 +69,12 @@ AArleonCharacter::AArleonCharacter()
 	SoulAttributes = CreateDefaultSubobject<USoulAttributeSet>(TEXT("SoulAttributes"));
 	GlyphCast = CreateDefaultSubobject<UGlyphCastComponent>(TEXT("GlyphCast"));
 	GlyphCast->SetCameraBoom(CameraBoom);
+	GlyphCast->SetCamera(FollowCamera);
+
+	RuneDisplay = CreateDefaultSubobject<UGlyphRuneDisplayComponent>(TEXT("RuneDisplay"));
+	RuneDisplay->SetupAttachment(RootComponent);
+
+	DodgeAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Jump/MM_Dash.MM_Dash")));
 
 	// Note: The skeletal mesh and anim blueprint references on the Mesh component (inherited from Character) 
 	// are set in the derived blueprint asset named ThirdPersonCharacter (to avoid direct content references in C++)
@@ -85,7 +97,26 @@ void AArleonCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 		EnhancedInputComponent->BindAction(LookAction, ETriggerEvent::Triggered, this, &AArleonCharacter::Look);
 
 		// Руны и избранное: клавиши создаются в самом компоненте
-		GlyphCast->SetupInput(EnhancedInputComponent, Cast<APlayerController>(GetController()));
+		APlayerController* PC = Cast<APlayerController>(GetController());
+		GlyphCast->SetupInput(EnhancedInputComponent, PC);
+
+		// Уворот: Alt и B на геймпаде, тоже без ассетов
+		if (!DodgeAction)
+		{
+			DodgeAction = NewObject<UInputAction>(this, TEXT("IA_Dodge"));
+			DodgeAction->ValueType = EInputActionValueType::Boolean;
+			DodgeMappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Dodge"));
+			DodgeMappingContext->MapKey(DodgeAction, EKeys::LeftAlt);
+			DodgeMappingContext->MapKey(DodgeAction, EKeys::Gamepad_FaceButton_Right);
+		}
+		EnhancedInputComponent->BindAction(DodgeAction, ETriggerEvent::Started, this, &AArleonCharacter::Dodge);
+		if (PC)
+		{
+			if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer()))
+			{
+				Subsystem->AddMappingContext(DodgeMappingContext, 10);
+			}
+		}
 	}
 	else
 	{
@@ -177,6 +208,12 @@ void AArleonCharacter::ApplyDamage(float Damage, AActor* DamageCauser, const FVe
 		return;
 	}
 
+	// Неуязвимость в начале уворота.
+	if (bIsDodging && GetWorld()->GetTimeSeconds() - DodgeStartTime < DodgeInvulnerableTime)
+	{
+		return;
+	}
+
 	// Удар во время жеста срывает заклинание, во время ввода — ломает.
 	GlyphCast->NotifyCasterHit();
 
@@ -227,4 +264,78 @@ void AArleonCharacter::UnlockAllGlyphs()
 		GlyphCast->UnlockGlyph(static_cast<EGlyph>(i));
 	}
 	GlyphCast->SetUnlockedFavoriteSlots(3);
+}
+
+// ---------------------------------------------------------------------------
+// Уворот
+
+void AArleonCharacter::Dodge()
+{
+	if (bIsDead || bIsDodging || !GetCharacterMovement()->IsMovingOnGround())
+	{
+		return;
+	}
+	if (GetWorld()->GetTimeSeconds() - DodgeStartTime < DodgeCooldown)
+	{
+		return;
+	}
+
+	// Во время жеста или слома увернуться нельзя, а ввод рун уворот отменяет.
+	const EGlyphCastState CastState = GlyphCast->GetState();
+	if (CastState == EGlyphCastState::Gesturing || CastState == EGlyphCastState::Broken)
+	{
+		return;
+	}
+	GlyphCast->CancelInput();
+
+	// Направление: куда жмёт игрок, иначе шаг назад от камеры.
+	FVector Direction = GetLastMovementInputVector().GetSafeNormal2D();
+	const bool bBackstep = Direction.IsNearlyZero();
+	if (bBackstep)
+	{
+		const float Yaw = GetController() ? GetController()->GetControlRotation().Yaw : GetActorRotation().Yaw;
+		Direction = -FRotator(0.f, Yaw, 0.f).Vector();
+	}
+
+	bIsDodging = true;
+	DodgeStartTime = GetWorld()->GetTimeSeconds();
+
+	UCharacterMovementComponent* Movement = GetCharacterMovement();
+	SavedGroundFriction = Movement->GroundFriction;
+	SavedBrakingDeceleration = Movement->BrakingDecelerationWalking;
+	Movement->GroundFriction = 0.f;
+	Movement->BrakingDecelerationWalking = 0.f;
+
+	if (bBackstep)
+	{
+		// Шаг назад: не разворачиваться спиной к врагу.
+		Movement->bOrientRotationToMovement = false;
+	}
+	else
+	{
+		SetActorRotation(Direction.Rotation());
+	}
+	LaunchCharacter(Direction * DodgeSpeed, true, false);
+
+	if (UAnimSequenceBase* Anim = DodgeAnimation.LoadSynchronous())
+	{
+		if (UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance())
+		{
+			const float Rate = FMath::Clamp(Anim->GetPlayLength() / DodgeDuration, 1.f, 2.5f);
+			AnimInstance->PlaySlotAnimationAsDynamicMontage(Anim, TEXT("DefaultSlot"), 0.05f, 0.15f, Rate);
+		}
+	}
+
+	GetWorldTimerManager().SetTimer(DodgeTimer, this, &AArleonCharacter::EndDodge, DodgeDuration, false);
+}
+
+void AArleonCharacter::EndDodge()
+{
+	bIsDodging = false;
+	UCharacterMovementComponent* Movement = GetCharacterMovement();
+	Movement->GroundFriction = SavedGroundFriction;
+	Movement->BrakingDecelerationWalking = SavedBrakingDeceleration;
+	Movement->bOrientRotationToMovement = true;
+	// Гасим остаток скорости, чтобы рывок не превращался в скольжение.
+	Movement->Velocity *= 0.3f;
 }

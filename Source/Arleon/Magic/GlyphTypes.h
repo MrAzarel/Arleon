@@ -82,6 +82,23 @@ namespace ArleonGlyphs
 		}
 	}
 
+	/** Разбирает ключ "1-2" обратно в руны. */
+	inline TArray<EGlyph> ParseSpellKey(FName Key)
+	{
+		TArray<FString> Parts;
+		Key.ToString().ParseIntoArray(Parts, TEXT("-"));
+		TArray<EGlyph> Result;
+		for (const FString& Part : Parts)
+		{
+			const int32 Value = FCString::Atoi(*Part);
+			if (Value >= 1 && Value <= 6)
+			{
+				Result.Add(static_cast<EGlyph>(Value));
+			}
+		}
+		return Result;
+	}
+
 	/** Сколько рун в ключе "1-1-2". */
 	inline int32 KeyLength(FName Key)
 	{

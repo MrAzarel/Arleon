@@ -13,6 +13,8 @@ class UEnhancedInputComponent;
 class UInputAction;
 class UInputMappingContext;
 class USpringArmComponent;
+class UCameraComponent;
+class UAnimSequenceBase;
 class APlayerController;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnGlyphCastStateChanged, EGlyphCastState, NewState, EGlyphCastState, OldState);
@@ -20,6 +22,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnGlyphAdded, EGlyph, Glyph, int32
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnSpellGestureStarted, FName, SpellKey, float, GestureDuration);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSpellReleased, FName, SpellKey);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSpellBroken, FName, AttemptedKey);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnGestureGlyph, int32, Index, EGlyph, Glyph);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnSpellInterrupted, FName, SpellKey, int32, SoulsBurned);
 
 /**
@@ -47,6 +50,9 @@ public:
 	/** Камера, которую нужно приближать во время ввода. */
 	void SetCameraBoom(USpringArmComponent* Boom) { CameraBoom = Boom; }
 
+	/** Камера, на которую накладывается эффект замедления (обесцвечивание, виньетка). */
+	void SetCamera(UCameraComponent* InCamera) { Camera = InCamera; }
+
 	/** Выдать персонажу все способности из книги. Вызывать после InitAbilityActorInfo. */
 	void GrantSpellAbilities(UAbilitySystemComponent* ASC);
 
@@ -62,6 +68,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Glyphs")
 	void CastFavorite(int32 SlotIndex);
 
+	/** Отменить ввод без слома (например, уворотом). */
+	UFUNCTION(BlueprintCallable, Category = "Glyphs")
+	void CancelInput();
+
 	/** Удар по герою: во время жеста — срыв, во время ввода — слом. */
 	UFUNCTION(BlueprintCallable, Category = "Glyphs")
 	void NotifyCasterHit();
@@ -73,6 +83,10 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Glyphs")
 	const TArray<EGlyph>& GetCurrentSequence() const { return Sequence; }
+
+	/** Руны заклинания, которое сейчас показывается жестом. */
+	UFUNCTION(BlueprintPure, Category = "Glyphs")
+	const TArray<EGlyph>& GetGestureSequence() const { return GestureSequence; }
 
 	/** Сколько реальных секунд замедления осталось (только в фазе ввода). */
 	UFUNCTION(BlueprintPure, Category = "Glyphs")
@@ -105,6 +119,10 @@ public:
 
 	UPROPERTY(BlueprintAssignable, Category = "Glyphs")
 	FOnSpellGestureStarted OnGestureStarted;
+
+	/** Герой начал показывать руну Index жестом. */
+	UPROPERTY(BlueprintAssignable, Category = "Glyphs")
+	FOnGestureGlyph OnGestureGlyph;
 
 	UPROPERTY(BlueprintAssignable, Category = "Glyphs")
 	FOnSpellReleased OnSpellReleased;
@@ -139,7 +157,7 @@ protected:
 	int32 UnlockedFavoriteSlots = 1;
 
 	UPROPERTY(EditAnywhere, Category = "Glyphs|Timing")
-	float InputTimeDilation = 0.2f;
+	float InputTimeDilation = 0.12f;
 
 	/** Длительность замедления в реальных секундах. */
 	UPROPERTY(EditAnywhere, Category = "Glyphs|Timing")
@@ -177,6 +195,42 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Glyphs|Camera")
 	float CameraInterpSpeed = 6.f;
 
+	// ---- Эффект замедления на экране ----
+
+	/** Насыщенность в начале ввода (1 = обычная). К концу таймера падает до SaturationAtTimeout. */
+	UPROPERTY(EditAnywhere, Category = "Glyphs|Screen Effect")
+	float SaturationAtStart = 0.6f;
+
+	UPROPERTY(EditAnywhere, Category = "Glyphs|Screen Effect")
+	float SaturationAtTimeout = 0.1f;
+
+	UPROPERTY(EditAnywhere, Category = "Glyphs|Screen Effect")
+	float VignetteAtStart = 0.9f;
+
+	UPROPERTY(EditAnywhere, Category = "Glyphs|Screen Effect")
+	float VignetteAtTimeout = 1.6f;
+
+	/** Хроматическая аберрация по краям. */
+	UPROPERTY(EditAnywhere, Category = "Glyphs|Screen Effect")
+	float FringeIntensity = 2.5f;
+
+	/** Холодный оттенок кадра во время ввода. */
+	UPROPERTY(EditAnywhere, Category = "Glyphs|Screen Effect")
+	FLinearColor InputTint = FLinearColor(0.85f, 0.95f, 1.15f, 1.f);
+
+	UPROPERTY(EditAnywhere, Category = "Glyphs|Screen Effect")
+	float ScreenEffectInterpSpeed = 8.f;
+
+	// ---- Анимации-заглушки (из шаблона, пока нет своих жестов) ----
+
+	/** Анимации жеста, по очереди на каждую руну. Играются в DefaultSlot. */
+	UPROPERTY(EditAnywhere, Category = "Glyphs|Animation")
+	TArray<TSoftObjectPtr<UAnimSequenceBase>> GestureAnimations;
+
+	/** Анимация слома: герой отшатывается. */
+	UPROPERTY(EditAnywhere, Category = "Glyphs|Animation")
+	TSoftObjectPtr<UAnimSequenceBase> BrokenAnimation;
+
 	/** Отладочный текст на экране (руны, таймер, души). */
 	UPROPERTY(EditAnywhere, Category = "Glyphs|Debug")
 	bool bShowDebugHUD = true;
@@ -199,6 +253,9 @@ private:
 	void BreakSpell();
 	void RestoreTime();
 	void UpdateCamera();
+	void UpdateScreenEffect();
+	void UpdateGesture(float DeltaTime);
+	void PlayOwnerAnimation(const TSoftObjectPtr<UAnimSequenceBase>& Animation, float Duration) const;
 	void DrawDebugHUD() const;
 
 	UAbilitySystemComponent* GetASC() const;
@@ -215,8 +272,18 @@ private:
 	float PhaseTimeRemaining = 0.f;   // жест или слом, в игровом времени
 	double CooldownEndRealTime = 0.0;
 
+	TArray<EGlyph> GestureSequence;
+	float ActiveTimePerGlyph = 0.f;
+	float GestureElapsed = 0.f;
+	int32 GestureIndex = INDEX_NONE;
+
+	float ScreenEffectAlpha = 0.f;
+
 	UPROPERTY(Transient)
 	TObjectPtr<USpringArmComponent> CameraBoom;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UCameraComponent> Camera;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputMappingContext> GlyphMappingContext;
