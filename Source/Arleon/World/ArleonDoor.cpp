@@ -2,7 +2,6 @@
 
 #include "World/ArleonDoor.h"
 #include "Magic/GlyphCastComponent.h"
-#include "Magic/Souls/SoulHarvestComponent.h"
 
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -137,7 +136,7 @@ bool AArleonDoor::IsPawnInsideLeaf() const
 }
 
 // ---------------------------------------------------------------------------
-// Ввод: F относится к двери, только пока герой рядом с ней
+// Ввод: E относится к двери, только пока герой рядом с ней
 
 bool AArleonDoor::CanUse(const APawn* Pawn) const
 {
@@ -154,12 +153,7 @@ bool AArleonDoor::CanUse(const APawn* Pawn) const
 		return false;
 	}
 
-	// Душа рядом важнее двери: F её забирает. Во время ввода рун дверь не трогаем.
-	const USoulHarvestComponent* Souls = Pawn->FindComponentByClass<USoulHarvestComponent>();
-	if (Souls && (Souls->FindNearestSoul() || Souls->GetHarvestProgress() >= 0.f || Souls->GetReleaseProgress() >= 0.f))
-	{
-		return false;
-	}
+	// Во время ввода рун дверь не трогаем.
 	const UGlyphCastComponent* GlyphCast = Pawn->FindComponentByClass<UGlyphCastComponent>();
 	return !GlyphCast || GlyphCast->GetState() == EGlyphCastState::Idle;
 }
@@ -169,8 +163,8 @@ void AArleonDoor::UpdateFocus()
 	APlayerController* Player = GetWorld()->GetFirstPlayerController();
 	APlayerController* Wanted = Player && Player->IsLocalController() && CanUse(Player->GetPawn()) ? Player : nullptr;
 
-	// Пока клавиша зажата, её хозяина не меняем: иначе начатое нажатие достанется и двери, и душам.
-	const bool bKeyHeld = Player && (Player->IsInputKeyDown(EKeys::F) || Player->IsInputKeyDown(EKeys::Gamepad_FaceButton_Left));
+	// Пока клавиша зажата, её хозяина не меняем: иначе начатое нажатие достанется и двери, и избранному заклинанию.
+	const bool bKeyHeld = Player && (Player->IsInputKeyDown(EKeys::E) || Player->IsInputKeyDown(EKeys::Gamepad_FaceButton_Left));
 	if (Wanted != FocusedPlayer.Get() && !bKeyHeld)
 	{
 		SetFocus(Wanted);
@@ -179,7 +173,7 @@ void AArleonDoor::UpdateFocus()
 	if (GEngine && Wanted && FocusedPlayer.Get() == Wanted)
 	{
 		GEngine->AddOnScreenDebugMessage(static_cast<uint64>(reinterpret_cast<UPTRINT>(this)), 0.f, FColor(255, 230, 160),
-			bWantsOpen ? TEXT("[F] закрыть дверь") : TEXT("[F] открыть дверь"));
+			bWantsOpen ? TEXT("[E] закрыть дверь") : TEXT("[E] открыть дверь"));
 	}
 }
 
@@ -207,7 +201,7 @@ void AArleonDoor::SetFocus(APlayerController* NewPlayer)
 		UseAction = NewObject<UInputAction>(this, TEXT("IA_UseDoor"));
 		UseAction->ValueType = EInputActionValueType::Boolean;
 		MappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Door"));
-		MappingContext->MapKey(UseAction, EKeys::F);
+		MappingContext->MapKey(UseAction, EKeys::E);
 		MappingContext->MapKey(UseAction, EKeys::Gamepad_FaceButton_Left); // X
 	}
 	if (bFirstTime)
@@ -225,7 +219,7 @@ void AArleonDoor::SetFocus(APlayerController* NewPlayer)
 		}
 	}
 
-	// Приоритет выше, чем у сбора душ (10): рядом с дверью F достаётся только ей.
+	// Приоритет выше, чем у избранных заклинаний и сбора душ (10): рядом с дверью E и X достаются только ей.
 	if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(NewPlayer->GetLocalPlayer()))
 	{
 		FModifyContextOptions Options;

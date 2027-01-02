@@ -1,4 +1,4 @@
-// Arleon — дверь: рядом с ней F (X на геймпаде) открывает и закрывает створку.
+// Arleon — дверь: рядом с ней E (X на геймпаде) открывает и закрывает створку.
 
 #pragma once
 
@@ -62,7 +62,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Door")
 	bool bStartOpen = false;
 
-	/** Заперта: F не действует, Open и Close из кода и Blueprint работают. */
+	/** Заперта: E не действует, Open и Close из кода и Blueprint работают. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door")
 	bool bLocked = false;
 
@@ -100,7 +100,7 @@ private:
 	bool bMoving = false;
 	bool bLeafSolid = true;
 
-	/** Игрок, у которого F сейчас относится к этой двери. */
+	/** Игрок, у которого E сейчас относится к этой двери. */
 	TWeakObjectPtr<APlayerController> FocusedPlayer;
 
 	UPROPERTY(Transient)
