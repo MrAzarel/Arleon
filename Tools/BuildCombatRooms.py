@@ -1,6 +1,7 @@
 # Arleon — строит на Lvl_Combat тестовые комнаты: две арены и комнату с паркуром и врагами.
 # Запуск в редакторе: Tools > Execute Python Script, или без окна:
-#   UnrealEditor-Cmd.exe Arleon.uproject -ExecutePythonScript="C:/GitRepo/Arleon/Tools/BuildCombatRooms.py" -unattended -nosplash
+#   UnrealEditor-Cmd.exe Arleon.uproject -ExecutePythonScript="C:/GitRepo/Arleon/Tools/BuildCombatRooms.py" -unattended -nosplash -nullrhi -DDC-ForceMemoryCache
+# Комнаты стоят отдельно от старой карты (там стены и лава): попасть в них — F2–F4, вернуться к старту — F1.
 # Скрипт можно запускать повторно: старые комнаты (тег ArleonTestRoom) удаляются и строятся заново.
 # Все актёры лежат в папке ArleonTestRooms в World Outliner, их можно двигать руками.
 
@@ -127,10 +128,6 @@ def main():
     m_park = material("MI_RoomParkour", (0.2, 0.35, 0.5, 1.0))
     m_high = material("MI_RoomLedge", (0.5, 0.4, 0.2, 1.0))
 
-    # 3. Мост от старта к комнатам (на 3 см выше земли, чтобы не мерцал с полом карты).
-    bridge_len = x0 - (ps.x + 200.0)
-    block("Bridge", "Bridge", (ps.x + 200.0 + bridge_len * 0.5, y0, ground - 97.0), (bridge_len, 600.0, 100.0), m_floor)
-
     # Общий пол под тремя комнатами.
     total = ROOM * 3
     block("Floor", "Floor", (x0 + total * 0.5, y0, ground - 97.0), (total + 200.0, ROOM + 200.0, 100.0), m_floor)
@@ -187,11 +184,11 @@ def main():
     spawn_point(f, 3, (c3[0] - 850.0, c3[1], z))
 
     # 4. Навигация для врагов (сетка строится во время игры: RuntimeGeneration=Dynamic).
-    nav_center = unreal.Vector((ps.x + x0 + total) * 0.5, y0, ground + 200.0)
+    nav_center = unreal.Vector(x0 + total * 0.5, y0, ground + 200.0)
     nav = actors.spawn_actor_from_class(unreal.NavMeshBoundsVolume, nav_center, unreal.Rotator(0.0, 0.0, 0.0))
     if nav:
         # Объём по умолчанию 200 см: растягиваем масштабом.
-        nav.set_actor_scale3d(unreal.Vector((x0 + total - ps.x + 1000.0) / 200.0, (ROOM + 1000.0) / 200.0, 1200.0 / 200.0))
+        nav.set_actor_scale3d(unreal.Vector((total + 1000.0) / 200.0, (ROOM + 1000.0) / 200.0, 1200.0 / 200.0))
         tag(nav, "Nav", "NavBounds_Rooms")
 
     unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
