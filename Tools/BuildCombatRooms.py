@@ -65,11 +65,19 @@ def text(folder, label, pos, msg, yaw=180.0):
     return tag(a, folder, label)
 
 
-def enemy(folder, label, pos, yaw=180.0):
+def enemy(folder, label, pos, yaw=180.0, weapon="sword"):
+    """weapon: sword (меч, ближний бой) или bow (лук, стреляет издалека и стоит на месте)."""
     if not ENEMY:
         return None
     a = actors.spawn_actor_from_class(ENEMY, unreal.Vector(pos[0], pos[1], pos[2] + 100.0), unreal.Rotator(0.0, 0.0, yaw))
-    return tag(a, folder, label) if a else None
+    if not a:
+        return None
+    try:
+        comp = a.get_editor_property("enemy_weapon")
+        comp.set_editor_property("weapon", unreal.ArleonEnemyWeapon.BOW if weapon == "bow" else unreal.ArleonEnemyWeapon.SWORD)
+    except Exception as e:
+        unreal.log_warning("Arleon rooms: weapon not set on %s: %s" % (label, e))
+    return tag(a, folder, label)
 
 
 def spawn_point(folder, index, pos, yaw=0.0):
@@ -138,24 +146,24 @@ def main():
     room_walls("Room1_Arena", c1[0], c1[1], z, m_wall)
     for i, (dx, dy) in enumerate(((-400, -500), (300, 450), (450, -300), (-350, 400))):
         block("Room1_Arena", "Cover_%d" % i, (c1[0] + dx, c1[1] + dy, z), (220.0, 80.0, 100.0), m_cover, yaw=30.0 * i)
-    for i, (dx, dy) in enumerate(((500, 0), (600, 400), (600, -400))):
-        enemy("Room1_Arena", "Enemy_%d" % i, (c1[0] + dx, c1[1] + dy, z))
+    for i, (dx, dy, w) in enumerate(((500, 0, "sword"), (600, 400, "sword"), (800, -600, "bow"))):
+        enemy("Room1_Arena", "Enemy_%d_%s" % (i, w), (c1[0] + dx, c1[1] + dy, z), weapon=w)
     if DUMMY:
         d = actors.spawn_actor_from_class(DUMMY, unreal.Vector(c1[0] - 600.0, c1[1] - 600.0, z + 100.0), unreal.Rotator(0.0, 0.0, 0.0))
         if d:
             tag(d, "Room1_Arena", "Dummy")
     spawn_point("Room1_Arena", 1, (c1[0] - 800.0, c1[1], z))
-    text("Room1_Arena", "Sign", (c1[0] - 950.0, c1[1], z + 330.0), "Арена 1: 3 врага. ЛКМ удар, ПКМ блок", yaw=180.0)
+    text("Room1_Arena", "Sign", (c1[0] - 950.0, c1[1], z + 330.0), "Арена 1: 2 мечника и лучник. ЛКМ удар, ПКМ блок", yaw=180.0)
 
     # ---- Комната 2: колонны и толпа ----
     c2 = (x0 + ROOM * 1.5, y0)
     room_walls("Room2_Pillars", c2[0], c2[1], z, m_wall)
     for i, (dx, dy) in enumerate(((-400, -400), (-400, 400), (400, -400), (400, 400), (0, 0))):
         block("Room2_Pillars", "Pillar_%d" % i, (c2[0] + dx, c2[1] + dy, z), (120.0, 120.0, WALL_H), m_wall, mesh=CYL)
-    for i, (dx, dy) in enumerate(((600, 0), (600, 600), (600, -600), (200, 700), (200, -700))):
-        enemy("Room2_Pillars", "Enemy_%d" % i, (c2[0] + dx, c2[1] + dy, z))
+    for i, (dx, dy, w) in enumerate(((600, 0, "sword"), (300, 600, "sword"), (300, -600, "sword"), (850, 800, "bow"), (850, -800, "bow"))):
+        enemy("Room2_Pillars", "Enemy_%d_%s" % (i, w), (c2[0] + dx, c2[1] + dy, z), weapon=w)
     spawn_point("Room2_Pillars", 2, (c2[0] - 800.0, c2[1], z))
-    text("Room2_Pillars", "Sign", (c2[0] - 950.0, c2[1], z + 330.0), "Арена 2: 5 врагов среди колонн", yaw=180.0)
+    text("Room2_Pillars", "Sign", (c2[0] - 950.0, c2[1], z + 330.0), "Арена 2: 3 мечника, 2 лучника за колоннами", yaw=180.0)
 
     # ---- Комната 3: паркур и враги ----
     c3 = (x0 + ROOM * 2.5, y0)
@@ -177,10 +185,10 @@ def main():
     block(f, "Ledge_400", (c3[0] + 250.0, up + 100.0, z), (500.0, 500.0, 400.0), m_high)
     block(f, "Step_130", (c3[0] - 550.0, up - 100.0, z), (150.0, 150.0, 130.0), m_cover)
     text(f, "Sign_Ledge", (c3[0] - 700.0, up, z + 330.0), "Вскарабкайся: уступы 1,3 м, 2 м и ещё 2 м", yaw=180.0)
-    enemy(f, "Enemy_Ledge", (c3[0] + 300.0, up + 100.0, z + 400.0))
-    enemy(f, "Enemy_Crate", (c3[0] + 150.0, mid, z + 100.0))
-    enemy(f, "Enemy_Floor_A", (c3[0] + 700.0, lane, z))
-    enemy(f, "Enemy_Floor_B", (c3[0] + 700.0, mid + 200.0, z))
+    enemy(f, "Enemy_Ledge_bow", (c3[0] + 300.0, up + 100.0, z + 400.0), weapon="bow")
+    enemy(f, "Enemy_Crate_bow", (c3[0] + 150.0, mid, z + 100.0), weapon="bow")
+    enemy(f, "Enemy_Floor_A_sword", (c3[0] + 700.0, lane, z))
+    enemy(f, "Enemy_Floor_B_sword", (c3[0] + 700.0, mid + 200.0, z))
     spawn_point(f, 3, (c3[0] - 850.0, c3[1], z))
 
     # 4. Навигация для врагов (сетка строится во время игры: RuntimeGeneration=Dynamic).

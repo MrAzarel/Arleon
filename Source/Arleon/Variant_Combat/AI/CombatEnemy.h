@@ -10,6 +10,7 @@
 #include "Animation/AnimMontage.h"
 #include "Engine/TimerHandle.h"
 #include "Souls/KarmaSubsystem.h"
+#include "Combat/ArleonEnemyWeaponComponent.h"
 #include "CombatEnemy.generated.h"
 
 class UWidgetComponent;
@@ -138,6 +139,10 @@ protected:
 	 */
 	UPROPERTY(EditAnywhere, Category="Souls")
 	ESoulCreatureKind CreatureKind = ESoulCreatureKind::Human;
+
+	/** Arleon: оружие врага — меч или лук (по умолчанию случайно: меч 2/3, лук 1/3). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Weapon")
+	TObjectPtr<UArleonEnemyWeaponComponent> EnemyWeapon;
 
 	/** Arleon: задать число душ и карму вручную (боссы, особые враги). */
 	UPROPERTY(EditAnywhere, Category="Souls")

@@ -151,6 +151,10 @@ protected:
 	/** Высота подброса, см. */
 	UPROPERTY(EditDefaultsOnly, Category = "Spell")
 	float LaunchHeight = 400.f;
+
+	/** Сколько герой висит в верхней точке, с. В это время можно колдовать дальше. */
+	UPROPERTY(EditDefaultsOnly, Category = "Spell")
+	float HoverTime = 1.f;
 };
 
 /**

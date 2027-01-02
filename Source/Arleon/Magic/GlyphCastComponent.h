@@ -194,9 +194,13 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Glyphs|Timing")
 	float BrokenStunTime = 1.2f;
 
-	/** Пауза после выпуска или слома, прежде чем можно снова нажать G. */
+	/** Пауза после выпуска заклинания, прежде чем можно колдовать снова. Короткая, чтобы связывать заклинания (Вихрь → Рывок). */
 	UPROPERTY(EditAnywhere, Category = "Glyphs|Timing")
-	float ReinputCooldown = 1.5f;
+	float ReinputCooldown = 0.25f;
+
+	/** Пауза после слома заклинания (после оглушения). */
+	UPROPERTY(EditAnywhere, Category = "Glyphs|Timing")
+	float BrokenCooldown = 1.5f;
 
 	/** Доля цены, которая сгорает при срыве. */
 	UPROPERTY(EditAnywhere, Category = "Glyphs|Timing")

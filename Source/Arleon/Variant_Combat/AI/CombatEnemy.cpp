@@ -21,6 +21,9 @@ ACombatEnemy::ACombatEnemy()
 	// bind the attack montage ended delegate
 	OnAttackMontageEnded.BindUObject(this, &ACombatEnemy::AttackMontageEnded);
 
+	// Arleon: меч или лук
+	EnemyWeapon = CreateDefaultSubobject<UArleonEnemyWeaponComponent>(TEXT("EnemyWeapon"));
+
 	// set the AI Controller class by default
 	AIControllerClass = ACombatAIController::StaticClass();
 
@@ -233,6 +236,11 @@ void ACombatEnemy::ApplyDamage(float Damage, AActor* DamageCauser, const FVector
 
 void ACombatEnemy::HandleDeath()
 {
+	if (EnemyWeapon)
+	{
+		EnemyWeapon->NotifyOwnerDied();
+	}
+
 	// hide the life bar
 	LifeBar->SetHiddenInGame(true);
 
@@ -339,6 +347,12 @@ void ACombatEnemy::BeginPlay()
 
 	// fill the life bar
 	LifeBarWidget->SetLifePercentage(1.0f);
+
+	// Arleon: урон зависит от оружия (компонент уже выбрал его в своём BeginPlay).
+	if (EnemyWeapon && EnemyWeapon->GetWeapon() != EArleonEnemyWeapon::None)
+	{
+		MeleeDamage = EnemyWeapon->GetMeleeDamage();
+	}
 }
 
 void ACombatEnemy::EndPlay(EEndPlayReason::Type EndPlayReason)

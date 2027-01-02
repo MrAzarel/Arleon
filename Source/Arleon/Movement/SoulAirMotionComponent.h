@@ -24,6 +24,9 @@ public:
 	/** Полёт на Duration секунд. Если уже летим — время добавляется к оставшемуся. */
 	void StartFlight(float Duration, float FlySpeed, float LiftSpeed);
 
+	/** Вихрь: в верхней точке подброса герой зависает на Duration секунд (как короткий Полёт). */
+	void HoverAtApex(float Duration);
+
 	UFUNCTION(BlueprintPure, Category = "Air")
 	bool IsFlying() const { return FlightRemaining > 0.f; }
 
@@ -53,6 +56,8 @@ private:
 	float TravelElapsed = 0.f;
 
 	float FlightRemaining = 0.f;
+	float PendingHover = 0.f;
+	bool bHoverLeftGround = false;
 	float SavedMaxFlySpeed = 600.f;
 	float SavedBrakingFlying = 0.f;
 };

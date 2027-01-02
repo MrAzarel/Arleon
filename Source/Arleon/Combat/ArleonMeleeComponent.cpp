@@ -24,8 +24,7 @@
 #include "Materials/MaterialInterface.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Misc/PackageName.h"
-#include "ReferenceSkeleton.h"
-#include "Engine/SkinnedAsset.h"
+#include "ArleonGrip.h"
 
 namespace
 {
@@ -73,64 +72,7 @@ void UArleonMeleeComponent::BeginPlay()
 bool UArleonMeleeComponent::ComputeAutoGrip(FTransform& OutGrip) const
 {
 	const ACharacter* Character = Cast<ACharacter>(GetOwner());
-	const USkeletalMeshComponent* Mesh = Character ? Character->GetMesh() : nullptr;
-	const USkinnedAsset* Asset = Mesh ? Mesh->GetSkinnedAsset() : nullptr;
-	if (!Asset)
-	{
-		return false;
-	}
-
-	// Позиции костей в позе по умолчанию, в пространстве меша.
-	const FReferenceSkeleton& Ref = Asset->GetRefSkeleton();
-	auto BoneCS = [&Ref](FName Bone, FTransform& Out)
-	{
-		int32 Index = Ref.FindBoneIndex(Bone);
-		if (Index == INDEX_NONE)
-		{
-			return false;
-		}
-		FTransform T = FTransform::Identity;
-		while (Index != INDEX_NONE)
-		{
-			T = T * Ref.GetRefBonePose()[Index];
-			Index = Ref.GetParentIndex(Index);
-		}
-		Out = T;
-		return true;
-	};
-
-	FTransform Hand, Index, Middle, Pinky, Thumb;
-	if (!BoneCS(WeaponSocket, Hand) || !BoneCS(TEXT("index_01_r"), Index) || !BoneCS(TEXT("middle_01_r"), Middle)
-		|| !BoneCS(TEXT("pinky_01_r"), Pinky) || !BoneCS(TEXT("thumb_01_r"), Thumb))
-	{
-		return false;
-	}
-
-	// В пространстве кисти: рукоять идёт от мизинца к указательному, лезвие смотрит по пальцам.
-	const FVector PIndex = Hand.InverseTransformPosition(Index.GetLocation());
-	const FVector PMiddle = Hand.InverseTransformPosition(Middle.GetLocation());
-	const FVector PPinky = Hand.InverseTransformPosition(Pinky.GetLocation());
-	const FVector PThumb = Hand.InverseTransformPosition(Thumb.GetLocation());
-
-	const FVector Up = (PIndex - PPinky).GetSafeNormal();
-	FVector Forward = PMiddle - FVector::DotProduct(PMiddle, Up) * Up;
-	Forward.Normalize();
-	if (Up.IsNearlyZero() || Forward.IsNearlyZero())
-	{
-		return false;
-	}
-
-	// Рукоять лежит в кулаке: у основания пальцев, чуть в сторону ладони (туда, где большой палец).
-	FVector Palm = FVector::CrossProduct(Up, Forward);
-	const FVector Base = (PIndex + PPinky) * 0.5f;
-	if (FVector::DotProduct(Palm, PThumb - Base) < 0.f)
-	{
-		Palm = -Palm;
-	}
-	const FVector Grip = Base + Palm * 3.f - Forward * 1.f;
-
-	OutGrip = FTransform(FRotationMatrix::MakeFromXZ(Forward, Up).ToQuat(), Grip);
-	return true;
+	return Character && ArleonGrip::ComputeHandGrip(Character->GetMesh(), WeaponSocket, TEXT("_r"), OutGrip);
 }
 
 void UArleonMeleeComponent::BuildWeapon()

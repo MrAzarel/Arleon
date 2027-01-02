@@ -97,7 +97,7 @@ void UGlyphCastComponent::BuildBook()
 	Add(TEXT("2-1"),   TEXT("Ударная волна"), USpell_ShockWave::StaticClass(),
 		TEXT("Кольцо 5 м вокруг героя: урон и отбрасывание всех, кто рядом."));
 	Add(TEXT("3-2"),   TEXT("Вихрь"),         USpell_Whirlwind::StaticClass(),
-		TEXT("Вихрь подбрасывает героя на 4 м вверх и отталкивает врагов рядом. Подходит, чтобы запрыгнуть на высокий уступ."));
+		TEXT("Вихрь подбрасывает героя на 4 м вверх и держит в воздухе 1 секунду, врагов рядом отталкивает. В это время можно колдовать дальше: Рывок, Полёт, Копьё сверху."));
 	Add(TEXT("3-1"),   TEXT("Рывок"),         USpell_AirDash::StaticClass(),
 		TEXT("Бросок по ветру на 8 м: туда, куда держишь движение, иначе — куда смотрит камера. Работает в прыжке и в Полёте."));
 	Add(TEXT("3-3-2"), TEXT("Полёт"),         USpell_Flight::StaticClass(),
@@ -545,7 +545,7 @@ void UGlyphCastComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		if (PhaseTimeRemaining <= 0.f)
 		{
 			Sequence.Reset();
-			CooldownEndRealTime = GetWorld()->GetRealTimeSeconds() + ReinputCooldown;
+			CooldownEndRealTime = GetWorld()->GetRealTimeSeconds() + BrokenCooldown;
 			SetState(EGlyphCastState::Idle);
 		}
 		break;
@@ -622,13 +622,12 @@ void UGlyphCastComponent::DrawDebugHUD() const
 		return;
 	}
 
-	static const TCHAR* GlyphNames[] = { TEXT("?"), TEXT("Энергия"), TEXT("Сила"), TEXT("Огонь"), TEXT("Вода"), TEXT("Воздух"), TEXT("Земля") };
 	static const TCHAR* StateNames[] = { TEXT("готов"), TEXT("ввод"), TEXT("жест"), TEXT("слом") };
 
 	FString Runes;
 	for (EGlyph Glyph : Sequence)
 	{
-		Runes += FString::Printf(TEXT("[%s] "), GlyphNames[FMath::Clamp(static_cast<int32>(Glyph), 0, 6)]);
+		Runes += FString::Printf(TEXT("[%s] "), ArleonGlyphs::GlyphName(Glyph));
 	}
 
 	FString Line = FString::Printf(TEXT("Души: %d   Состояние: %s"), FMath::RoundToInt(GetSouls()), StateNames[static_cast<int32>(State)]);

@@ -33,6 +33,7 @@ void USoulAirMotionComponent::StartTravel(const FVector& Target, float Duration,
 		return;
 	}
 	bTravelling = true;
+	PendingHover = 0.f; // Рывок отменяет зависание Вихря
 	TravelStart = Character->GetActorLocation();
 	TravelEnd = Target;
 	TravelDuration = FMath::Max(0.05f, Duration);
@@ -50,6 +51,12 @@ void USoulAirMotionComponent::StartTravel(const FVector& Target, float Duration,
 	}
 }
 
+void USoulAirMotionComponent::HoverAtApex(float Duration)
+{
+	PendingHover = Duration;
+	bHoverLeftGround = false;
+}
+
 void USoulAirMotionComponent::StartFlight(float Duration, float FlySpeed, float LiftSpeed)
 {
 	ACharacter* Character = GetCharacter();
@@ -59,9 +66,11 @@ void USoulAirMotionComponent::StartFlight(float Duration, float FlySpeed, float 
 	}
 	UCharacterMovementComponent* Move = Character->GetCharacterMovement();
 
+	PendingHover = 0.f;
 	if (IsFlying())
 	{
 		FlightRemaining += Duration; // повторный каст продлевает полёт
+		Move->MaxFlySpeed = FMath::Max(Move->MaxFlySpeed, FlySpeed);
 		return;
 	}
 
@@ -100,6 +109,26 @@ void USoulAirMotionComponent::TickComponent(float DeltaTime, ELevelTick TickType
 		if (Hit.bBlockingHit || Alpha >= 1.f)
 		{
 			FinishTravel(Hit.bBlockingHit);
+		}
+	}
+
+	// Зависание Вихря в верхней точке.
+	if (PendingHover > 0.f)
+	{
+		if (Move->IsFalling())
+		{
+			bHoverLeftGround = true;
+			if (Move->Velocity.Z <= 0.f)
+			{
+				const float Duration = PendingHover;
+				PendingHover = 0.f;
+				StartFlight(Duration, 300.f, 0.f);
+				Move->Velocity = FVector::ZeroVector;
+			}
+		}
+		else if (bHoverLeftGround && Move->IsMovingOnGround())
+		{
+			PendingHover = 0.f; // приземлились раньше
 		}
 	}
 

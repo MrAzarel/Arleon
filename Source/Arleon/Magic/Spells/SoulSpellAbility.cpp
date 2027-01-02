@@ -265,15 +265,19 @@ void USpell_Whirlwind::ExecuteSpell(ACharacter* Caster)
 	UCharacterMovementComponent* Move = Caster->GetCharacterMovement();
 	const float Gravity = Move ? FMath::Abs(Move->GetGravityZ()) : 980.f;
 	const float LaunchSpeed = FMath::Sqrt(2.f * Gravity * LaunchHeight);
-	const USoulAirMotionComponent* Air = Caster->FindComponentByClass<USoulAirMotionComponent>();
+	USoulAirMotionComponent* Air = Caster->FindComponentByClass<USoulAirMotionComponent>();
 	if (Air && Air->IsFlying())
 	{
 		Move->Velocity.Z = FMath::Max(Move->Velocity.Z, 0.f) + LaunchSpeed * 0.6f; // в Полёте — просто рывок вверх
 	}
 	else
 	{
-		// Работает и в прыжке: вертикальная скорость заменяется.
+		// Работает и в прыжке: вертикальная скорость заменяется. Наверху герой зависает.
 		Caster->LaunchCharacter(FVector(0.f, 0.f, LaunchSpeed), false, true);
+		if (Air)
+		{
+			Air->HoverAtApex(HoverTime);
+		}
 	}
 
 	if (bDrawDebug)
