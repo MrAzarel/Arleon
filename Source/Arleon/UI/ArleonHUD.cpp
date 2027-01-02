@@ -93,9 +93,9 @@ void AArleonHUD::DrawHUD()
 		DrawText(FString::Printf(TEXT("Карма %+.0f"), Value), KarmaColor, X, ScreenH - M - BarH * 2.f - 40.f, GEngine ? GEngine->GetMediumFont() : nullptr, 1.f);
 	}
 
-	// Слоты избранного Q / E / R внизу справа.
+	// Слоты избранного 1 / 2 / 3 внизу справа.
 	const float SlotSize = FMath::Max(40.f, ScreenH * 0.05f);
-	const TCHAR* Keys[3] = { TEXT("Q"), TEXT("E"), TEXT("R") };
+	const TCHAR* Keys[3] = { TEXT("1"), TEXT("2"), TEXT("3") };
 	for (int32 i = 0; i < 3; ++i)
 	{
 		const float SX = ScreenW - M - (3 - i) * (SlotSize + 8.f);
@@ -176,7 +176,7 @@ void AArleonHUD::DrawSpellBook(const USpellBookComponent* Book, const UGlyphCast
 	const float ListW = PW * 0.5f - Pad * 1.5f;
 	const float RowH = 44.f;
 	float RowY = PY + Pad + 50.f;
-	const TCHAR* SlotKeys[3] = { TEXT("Q"), TEXT("E"), TEXT("R") };
+	const TCHAR* SlotKeys[3] = { TEXT("1"), TEXT("2"), TEXT("3") };
 
 	for (int32 i = 0; i < Spells.Num(); ++i)
 	{
@@ -250,7 +250,7 @@ void AArleonHUD::DrawSpellBook(const USpellBookComponent* Book, const UGlyphCast
 		DrawText(FString::Printf(TEXT("%s: %s"), SlotKeys[Slot], Label.IsEmpty() ? TEXT("—") : *Label), bOpenSlot ? FLinearColor(0.85f, 0.7f, 0.3f) : FLinearColor(0.4f, 0.4f, 0.4f), SX, BottomY, Small, 1.05f);
 		SX += DW / 3.f;
 	}
-	DrawText(TEXT("W/S или колесо — выбрать   Q / E / R — в избранное   X — убрать   B — закрыть"), FLinearColor(0.7f, 0.7f, 0.7f), PX + Pad, PY + PH - 36.f, Small, 1.f);
+	DrawText(TEXT("W/S или колесо — выбрать   1 / 2 / 3 — в избранное   X — убрать   B — закрыть"), FLinearColor(0.7f, 0.7f, 0.7f), PX + Pad, PY + PH - 36.f, Small, 1.f);
 
 	if (const UWorld* World = GetWorld())
 	{

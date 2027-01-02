@@ -10,6 +10,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/PlayerStart.h"
 #include "GameFramework/Pawn.h"
+#include "Kismet/GameplayStatics.h"
 
 AArleonGameMode::AArleonGameMode()
 {
@@ -20,7 +21,8 @@ void AArleonGameMode::StartPlay()
 {
 	Super::StartPlay();
 
-	if (bScatterFloraIfEmpty)
+	// Второй параметр убирает приставку, которую редактор добавляет к имени карты при запуске игры (UEDPIE_0_).
+	if (bScatterFloraIfEmpty && !MapsWithoutScatter.Contains(UGameplayStatics::GetCurrentLevelName(this, true)))
 	{
 		ScatterFlora();
 	}
