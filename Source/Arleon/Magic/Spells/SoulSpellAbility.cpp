@@ -249,7 +249,7 @@ namespace
 	}
 
 	/** Полёт и перенос героя не должны сбивать паркур, который тоже держит режим Flying. */
-	bool IsTraversing(const ACharacter* Character)
+	bool IsCasterTraversing(const ACharacter* Character)
 	{
 		const UArleonTraversalComponent* Traversal = Character ? Character->FindComponentByClass<UArleonTraversalComponent>() : nullptr;
 		return Traversal && Traversal->IsTraversing();
@@ -363,7 +363,7 @@ void USoulTravelSpell::FinishTravel(bool bBlocked)
 {
 	GetWorld()->GetTimerManager().ClearTimer(TravelTimer);
 	ACharacter* Caster = Traveller.Get();
-	if (!Caster || IsTraversing(Caster))
+	if (!Caster || IsCasterTraversing(Caster))
 	{
 		return;
 	}
@@ -481,7 +481,7 @@ void USpell_Flight::EndFlight()
 	UCharacterMovementComponent* Move = Caster->GetCharacterMovement();
 	Move->MaxFlySpeed = SavedMaxFlySpeed;
 	Move->BrakingDecelerationFlying = SavedBrakingFlying;
-	if (Move->MovementMode == MOVE_Flying && !IsTraversing(Caster))
+	if (Move->MovementMode == MOVE_Flying && !IsCasterTraversing(Caster))
 	{
 		Move->SetMovementMode(MOVE_Falling);
 	}

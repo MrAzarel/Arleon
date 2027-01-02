@@ -29,12 +29,12 @@
 
 namespace
 {
-	TSoftObjectPtr<UAnimSequenceBase> ArleonAnim(const TCHAR* Name)
+	TSoftObjectPtr<UAnimSequenceBase> MeleeAnim(const TCHAR* Name)
 	{
 		return TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(FString::Printf(TEXT("/Game/Animations/Arleon/%s.%s"), Name, Name)));
 	}
 
-	bool AnimExists(const TSoftObjectPtr<UAnimSequenceBase>& Animation)
+	bool MeleeAnimExists(const TSoftObjectPtr<UAnimSequenceBase>& Animation)
 	{
 		return !Animation.IsNull() && FPackageName::DoesPackageExist(Animation.ToSoftObjectPath().GetLongPackageName());
 	}
@@ -53,12 +53,12 @@ UArleonMeleeComponent::UArleonMeleeComponent()
 	PrimaryComponentTick.bStartWithTickEnabled = true;
 
 	// Удары мечом из набора Quaternius (CC0), перенесены на Manny. Нет файлов — удары руками из шаблона.
-	AttackAnimations.Add(ArleonAnim(TEXT("A_Axe_Attack_01")));
-	AttackAnimations.Add(ArleonAnim(TEXT("A_Axe_Attack_02")));
-	AttackAnimations.Add(ArleonAnim(TEXT("A_Axe_Attack_03")));
-	BlockIdleAnimation = ArleonAnim(TEXT("A_BlockIdle"));
-	BlockHitAnimation = ArleonAnim(TEXT("A_BlockHit"));
-	ParryAnimation = ArleonAnim(TEXT("A_Parry"));
+	AttackAnimations.Add(MeleeAnim(TEXT("A_Axe_Attack_01")));
+	AttackAnimations.Add(MeleeAnim(TEXT("A_Axe_Attack_02")));
+	AttackAnimations.Add(MeleeAnim(TEXT("A_Axe_Attack_03")));
+	BlockIdleAnimation = MeleeAnim(TEXT("A_BlockIdle"));
+	BlockHitAnimation = MeleeAnim(TEXT("A_BlockHit"));
+	ParryAnimation = MeleeAnim(TEXT("A_Parry"));
 }
 
 void UArleonMeleeComponent::BeginPlay()
@@ -328,7 +328,7 @@ void UArleonMeleeComponent::StartSwing(int32 Index)
 		Character->SetActorRotation(FRotator(0.f, Controller->GetControlRotation().Yaw, 0.f));
 	}
 
-	const bool bHaveAxeAnim = AttackAnimations.Num() > 0 && AnimExists(AttackAnimations[Index % AttackAnimations.Num()]);
+	const bool bHaveAxeAnim = AttackAnimations.Num() > 0 && MeleeAnimExists(AttackAnimations[Index % AttackAnimations.Num()]);
 	const TSoftObjectPtr<UAnimSequenceBase> Anim = bHaveAxeAnim
 		? AttackAnimations[Index % AttackAnimations.Num()]
 		: TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(UnarmedAttacks[Index % 3]));
@@ -436,7 +436,7 @@ void UArleonMeleeComponent::DoHitTrace()
 
 bool UArleonMeleeComponent::PlayAnim(const TSoftObjectPtr<UAnimSequenceBase>& Animation, float Duration, int32 LoopCount) const
 {
-	if (!AnimExists(Animation))
+	if (!MeleeAnimExists(Animation))
 	{
 		return false;
 	}

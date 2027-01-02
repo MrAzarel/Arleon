@@ -25,7 +25,7 @@
 
 namespace
 {
-	TSoftObjectPtr<UAnimSequenceBase> ArleonAnim(const TCHAR* Name)
+	TSoftObjectPtr<UAnimSequenceBase> TraversalAnim(const TCHAR* Name)
 	{
 		return TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(FString::Printf(TEXT("/Game/Animations/Arleon/%s.%s"), Name, Name)));
 	}
@@ -37,12 +37,12 @@ UArleonTraversalComponent::UArleonTraversalComponent()
 	PrimaryComponentTick.bStartWithTickEnabled = true;
 
 	// Если этих анимаций нет в проекте, движение работает без них.
-	VaultAnimation = ArleonAnim(TEXT("A_Vault"));
-	MantleAnimation = ArleonAnim(TEXT("A_Mantle"));
+	VaultAnimation = TraversalAnim(TEXT("A_Vault"));
+	MantleAnimation = TraversalAnim(TEXT("A_Mantle"));
 	// Своих анимаций перелезания и подъёма на высокий уступ в наборе нет: пока везде подъём на 1 м.
-	ClimbOverAnimation = ArleonAnim(TEXT("A_Mantle"));
-	LedgeClimbAnimation = ArleonAnim(TEXT("A_Mantle"));
-	SprintAnimation = ArleonAnim(TEXT("A_Sprint"));
+	ClimbOverAnimation = TraversalAnim(TEXT("A_Mantle"));
+	LedgeClimbAnimation = TraversalAnim(TEXT("A_Mantle"));
+	SprintAnimation = TraversalAnim(TEXT("A_Sprint"));
 }
 
 ACharacter* UArleonTraversalComponent::GetCharacter() const
