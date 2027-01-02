@@ -29,6 +29,10 @@ USoulHarvestComponent::USoulHarvestComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.bStartWithTickEnabled = true;
+
+	// Из бесплатного набора Quaternius (CC0), перенесены на Manny.
+	HarvestAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(TEXT("/Game/Animations/Arleon/A_SoulHarvest.A_SoulHarvest")));
+	ReleaseAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(TEXT("/Game/Animations/Arleon/A_SoulRelease.A_SoulRelease")));
 }
 
 // ---------------------------------------------------------------------------
@@ -128,7 +132,7 @@ void USoulHarvestComponent::BeginHold(EHold Kind)
 	Hold = Kind;
 	HoldElapsed = 0.f;
 	bHoldIsSoul = HoldSoul.IsValid();
-	PlayAnimation(Kind == EHold::Harvest ? HarvestAnimation : ReleaseAnimation);
+	PlayAnimation(Kind == EHold::Harvest ? HarvestAnimation : ReleaseAnimation, HoldRequired);
 }
 
 void USoulHarvestComponent::EndHold(EHold Kind)
@@ -327,7 +331,7 @@ float USoulHarvestComponent::GetMaxSouls() const
 	return ASC ? ASC->GetNumericAttribute(USoulAttributeSet::GetMaxSoulsAttribute()) : 100.f;
 }
 
-void USoulHarvestComponent::PlayAnimation(const TSoftObjectPtr<UAnimSequenceBase>& Animation) const
+void USoulHarvestComponent::PlayAnimation(const TSoftObjectPtr<UAnimSequenceBase>& Animation, float Duration) const
 {
 	if (Animation.IsNull())
 	{
@@ -339,7 +343,9 @@ void USoulHarvestComponent::PlayAnimation(const TSoftObjectPtr<UAnimSequenceBase
 	{
 		if (AnimInstance)
 		{
-			AnimInstance->PlaySlotAnimationAsDynamicMontage(Anim, AnimationSlotName, 0.1f, 0.2f, 1.f);
+			// Ускоряем, чтобы движение уложилось во время удержания, но не быстрее ×3.
+			const float Rate = Duration > 0.f ? FMath::Clamp(Anim->GetPlayLength() / Duration, 1.f, 3.f) : 1.f;
+			AnimInstance->PlaySlotAnimationAsDynamicMontage(Anim, AnimationSlotName, 0.1f, 0.2f, Rate);
 		}
 	}
 }

@@ -101,7 +101,7 @@ private:
 	void AddSouls(int32 Amount) const;
 	float GetSouls() const;
 	float GetMaxSouls() const;
-	void PlayAnimation(const TSoftObjectPtr<UAnimSequenceBase>& Animation) const;
+	void PlayAnimation(const TSoftObjectPtr<UAnimSequenceBase>& Animation, float Duration) const;
 	void DrawDebugHUD() const;
 
 	EHold Hold = EHold::None;

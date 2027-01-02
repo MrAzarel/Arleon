@@ -156,16 +156,25 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Dodge")
 	float DodgeRecovery = 0.25f;
 
-	/** Анимация переката. Пусто — временный процедурный кувырок меша. */
+	/** Анимация переката вперёд. Пусто — процедурный кувырок меша. */
 	UPROPERTY(EditAnywhere, Category="Dodge")
 	TSoftObjectPtr<UAnimSequenceBase> DodgeAnimation;
 
-	/** Процедурный кувырок, пока нет анимации переката. */
+	/** Анимация переката назад. Пусто — процедурный кувырок назад. */
+	UPROPERTY(EditAnywhere, Category="Dodge")
+	TSoftObjectPtr<UAnimSequenceBase> DodgeBackAnimation;
+
+	/** Сколько секунд анимации занимает сам кувырок (хвост со стойкой обрезается). 0 — вся длина. */
+	UPROPERTY(EditAnywhere, Category="Dodge")
+	float DodgeAnimationRollLength = 1.0f;
+
+	/** Процедурный кувырок, если для направления нет анимации. */
 	UPROPERTY(EditAnywhere, Category="Dodge")
 	bool bProceduralRoll = true;
 
 	bool bIsDodging = false;
 	bool bDodgeBackward = false;
+	bool bDodgeProcedural = false;
 	FVector DodgeDirection = FVector::ForwardVector;
 	float DodgeElapsed = 0.f;
 	double DodgeStartTime = -100.0;

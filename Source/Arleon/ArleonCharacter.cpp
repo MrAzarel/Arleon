@@ -78,7 +78,8 @@ AArleonCharacter::AArleonCharacter()
 
 	SoulHarvest = CreateDefaultSubobject<USoulHarvestComponent>(TEXT("SoulHarvest"));
 
-	// Анимации переката в шаблоне нет: пока кувырок делается процедурно (bProceduralRoll).
+	// Перекат из бесплатного набора Quaternius (CC0), перенесён на Manny. Назад — процедурный кувырок.
+	DodgeAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(TEXT("/Game/Animations/Arleon/A_Roll_Fwd.A_Roll_Fwd")));
 
 	// Note: The skeletal mesh and anim blueprint references on the Mesh component (inherited from Character) 
 	// are set in the derived blueprint asset named ThirdPersonCharacter (to avoid direct content references in C++)
@@ -332,12 +333,16 @@ void AArleonCharacter::Dodge()
 	// Кувырок вперёд — лицом по направлению, назад — лицом к камере.
 	SetActorRotation(bDodgeBackward ? (-DodgeDirection).Rotation() : DodgeDirection.Rotation());
 
-	if (UAnimSequenceBase* Anim = DodgeAnimation.LoadSynchronous())
+	UAnimSequenceBase* Anim = (bDodgeBackward ? DodgeBackAnimation : DodgeAnimation).LoadSynchronous();
+	bDodgeProcedural = !Anim && bProceduralRoll;
+	if (Anim)
 	{
 		if (UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance())
 		{
-			const float Rate = FMath::Max(0.1f, Anim->GetPlayLength() / DodgeDuration);
-			AnimInstance->PlaySlotAnimationAsDynamicMontage(Anim, TEXT("DefaultSlot"), 0.05f, 0.15f, Rate);
+			// Укладываем сам кувырок во время переката; хвост со стойкой срежет EndDodge.
+			const float RollLength = DodgeAnimationRollLength > 0.f ? FMath::Min(DodgeAnimationRollLength, Anim->GetPlayLength()) : Anim->GetPlayLength();
+			const float Rate = FMath::Max(0.1f, RollLength / DodgeDuration);
+			AnimInstance->PlaySlotAnimationAsDynamicMontage(Anim, TEXT("DefaultSlot"), 0.05f, 0.2f, Rate);
 		}
 	}
 }
@@ -363,7 +368,7 @@ void AArleonCharacter::Tick(float DeltaSeconds)
 	UCharacterMovementComponent* Movement = GetCharacterMovement();
 	Movement->Velocity = FVector(DodgeDirection.X * Speed, DodgeDirection.Y * Speed, Movement->Velocity.Z);
 
-	if (bProceduralRoll && DodgeAnimation.IsNull())
+	if (bDodgeProcedural)
 	{
 		// Временный кувырок: меш поворачивается на 360° вокруг центра капсулы.
 		const float Angle = 360.f * FMath::InterpEaseInOut(0.f, 1.f, X, 2.f) * (bDodgeBackward ? 1.f : -1.f);
@@ -388,8 +393,12 @@ void AArleonCharacter::EndDodge()
 	Movement->bOrientRotationToMovement = true;
 	Movement->Velocity = FVector(0.f, 0.f, Movement->Velocity.Z);
 
-	if (bProceduralRoll && DodgeAnimation.IsNull())
+	if (bDodgeProcedural)
 	{
 		GetMesh()->SetRelativeTransform(MeshBaseRelativeTransform);
+	}
+	else if (UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance())
+	{
+		AnimInstance->StopSlotAnimation(0.2f, TEXT("DefaultSlot"));
 	}
 }
