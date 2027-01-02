@@ -11,6 +11,8 @@
 class USceneComponent;
 class UStaticMesh;
 class ACharacter;
+class APawn;
+class UStaticMeshComponent;
 
 UENUM(BlueprintType)
 enum class EArleonEnemyWeapon : uint8
