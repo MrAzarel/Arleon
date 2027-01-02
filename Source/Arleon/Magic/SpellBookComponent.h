@@ -1,4 +1,4 @@
-// Arleon — книга заклинаний (B): список связок с описаниями и назначение в избранное Q/E/R.
+// Arleon — книга заклинаний (B): список связок с описаниями и назначение в избранное 1/2/3.
 // Пока книга открыта, игра стоит на паузе. Рисует её AArleonHUD.
 
 #pragma once
@@ -36,7 +36,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Spell Book")
 	bool IsOpen() const { return bOpen; }
 
-	/** Назначить выбранное заклинание в слот избранного 0..2 (Q, E, R). */
+	/** Назначить выбранное заклинание в слот избранного 0..2 (клавиши 1, 2, 3). */
 	UFUNCTION(BlueprintCallable, Category = "Spell Book")
 	void AssignSelectedToSlot(int32 SlotIndex);
 

@@ -62,7 +62,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Glyphs")
 	void AddGlyph(EGlyph Glyph);
 
-	/** Избранное заклинание по слоту 0..2 (Q/E/R). */
+	/** Избранное заклинание по слоту 0..2 (клавиши 1/2/3 вне ввода рун). */
 	UFUNCTION(BlueprintCallable, Category = "Glyphs")
 	void CastFavorite(int32 SlotIndex);
 
@@ -162,7 +162,7 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Glyphs|Progress")
 	TArray<EGlyph> UnlockedGlyphs = { EGlyph::Energy, EGlyph::Force, EGlyph::Air };
 
-	/** Ключи заклинаний в слотах избранного (Q, E, R). */
+	/** Ключи заклинаний в слотах избранного (клавиши 1, 2, 3). */
 	UPROPERTY(EditAnywhere, Category = "Glyphs|Progress")
 	TArray<FName> FavoriteSpells = { FName(TEXT("1")), FName(TEXT("3-2")), FName(TEXT("3-1")) };
 
@@ -260,6 +260,8 @@ private:
 	const FSpellEntry* FindSpell(FName Key) const;
 	void BuildBook();
 	void SetState(EGlyphCastState NewState);
+	/** Клавиши 1–6 (индекс 0..5): руна во время ввода, избранное 1–3 вне его. */
+	void HandleNumberKey(int32 KeyIndex);
 	void BeginInput();
 	void FinishInput();
 	void StartGesture(FName Key, float TimePerGlyph);
@@ -304,6 +306,4 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UInputAction>> GlyphActions;
 
-	UPROPERTY(Transient)
-	TArray<TObjectPtr<UInputAction>> FavoriteActions;
 };

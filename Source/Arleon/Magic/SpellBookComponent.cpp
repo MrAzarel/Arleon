@@ -64,7 +64,7 @@ void USpellBookComponent::SetupInput(UEnhancedInputComponent* Input, APlayerCont
 		BookContext->MapKey(ClearAction, EKeys::Delete);
 		BookContext->MapKey(ClearAction, EKeys::Gamepad_FaceButton_Top);
 
-		const FKey SlotKeys[3] = { EKeys::Q, EKeys::E, EKeys::R };
+		const FKey SlotKeys[3] = { EKeys::One, EKeys::Two, EKeys::Three };
 		const FKey PadKeys[3] = { EKeys::Gamepad_FaceButton_Left, EKeys::Gamepad_FaceButton_Bottom, EKeys::Gamepad_FaceButton_Right };
 		for (int32 i = 0; i < 3; ++i)
 		{
@@ -115,7 +115,7 @@ void USpellBookComponent::Open()
 	{
 		if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(CachedController->GetLocalPlayer()))
 		{
-			// Выше всех: Q/E/R и W/S внутри книги не доходят до игры.
+			// Выше всех: 1/2/3 и W/S внутри книги не доходят до игры.
 			Subsystem->AddMappingContext(BookContext, 100);
 		}
 	}
@@ -168,7 +168,7 @@ void USpellBookComponent::AssignSelectedToSlot(int32 SlotIndex)
 	{
 		return;
 	}
-	const TCHAR* Keys[3] = { TEXT("Q"), TEXT("E"), TEXT("R") };
+	const TCHAR* Keys[3] = { TEXT("1"), TEXT("2"), TEXT("3") };
 	if (!GlyphCast->IsFavoriteSlotOpen(SlotIndex))
 	{
 		SetFeedback(FString::Printf(TEXT("Слот %s ещё закрыт"), Keys[FMath::Clamp(SlotIndex, 0, 2)]));

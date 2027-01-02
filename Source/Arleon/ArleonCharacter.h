@@ -55,7 +55,7 @@ class AArleonCharacter : public ACharacter, public IAbilitySystemInterface, publ
 	UPROPERTY()
 	TObjectPtr<USoulAttributeSet> SoulAttributes;
 
-	/** Начертание рун: G, руны 1–6, избранное Q/E/R */
+	/** Начертание рун: G, руны 1–6, вне ввода 1/2/3 — избранное */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UGlyphCastComponent> GlyphCast;
 

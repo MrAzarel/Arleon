@@ -163,7 +163,7 @@ void AArleonDoor::UpdateFocus()
 	APlayerController* Player = GetWorld()->GetFirstPlayerController();
 	APlayerController* Wanted = Player && Player->IsLocalController() && CanUse(Player->GetPawn()) ? Player : nullptr;
 
-	// Пока клавиша зажата, её хозяина не меняем: иначе начатое нажатие достанется и двери, и избранному заклинанию.
+	// Пока клавиша зажата, её хозяина не меняем: иначе начатое нажатие достанется и двери, и сбору душ (X на геймпаде).
 	const bool bKeyHeld = Player && (Player->IsInputKeyDown(EKeys::E) || Player->IsInputKeyDown(EKeys::Gamepad_FaceButton_Left));
 	if (Wanted != FocusedPlayer.Get() && !bKeyHeld)
 	{
@@ -219,7 +219,7 @@ void AArleonDoor::SetFocus(APlayerController* NewPlayer)
 		}
 	}
 
-	// Приоритет выше, чем у избранных заклинаний и сбора душ (10): рядом с дверью E и X достаются только ей.
+	// Приоритет выше, чем у сбора душ (10): рядом с дверью X на геймпаде достаётся только ей.
 	if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(NewPlayer->GetLocalPlayer()))
 	{
 		FModifyContextOptions Options;

@@ -202,14 +202,6 @@ void UGlyphCastComponent::SetupInput(UEnhancedInputComponent* Input, APlayerCont
 			GlyphMappingContext->MapKey(Action, GlyphKeys[i]);
 			GlyphActions.Add(Action);
 		}
-
-		const FKey FavoriteKeys[3] = { EKeys::Q, EKeys::E, EKeys::R };
-		for (int32 i = 0; i < 3; ++i)
-		{
-			UInputAction* Action = MakeAction(*FString::Printf(TEXT("IA_Favorite%d"), i + 1));
-			GlyphMappingContext->MapKey(Action, FavoriteKeys[i]);
-			FavoriteActions.Add(Action);
-		}
 	}
 
 	Input->BindActionInstanceLambda(ToggleAction, ETriggerEvent::Started, [this](const FInputActionInstance&)
@@ -219,18 +211,9 @@ void UGlyphCastComponent::SetupInput(UEnhancedInputComponent* Input, APlayerCont
 
 	for (int32 i = 0; i < GlyphActions.Num(); ++i)
 	{
-		const EGlyph Glyph = static_cast<EGlyph>(i + 1);
-		Input->BindActionInstanceLambda(GlyphActions[i], ETriggerEvent::Started, [this, Glyph](const FInputActionInstance&)
+		Input->BindActionInstanceLambda(GlyphActions[i], ETriggerEvent::Started, [this, i](const FInputActionInstance&)
 		{
-			AddGlyph(Glyph);
-		});
-	}
-
-	for (int32 i = 0; i < FavoriteActions.Num(); ++i)
-	{
-		Input->BindActionInstanceLambda(FavoriteActions[i], ETriggerEvent::Started, [this, i](const FInputActionInstance&)
-		{
-			CastFavorite(i);
+			HandleNumberKey(i);
 		});
 	}
 
@@ -252,6 +235,19 @@ void UGlyphCastComponent::ToggleInput()
 	else if (State == EGlyphCastState::Inputting)
 	{
 		FinishInput();
+	}
+}
+
+void UGlyphCastComponent::HandleNumberKey(int32 KeyIndex)
+{
+	// Во время ввода цифры набирают руны, вне его 1–3 кастуют избранное. Во время жеста и слома не делают ничего.
+	if (State == EGlyphCastState::Inputting)
+	{
+		AddGlyph(static_cast<EGlyph>(KeyIndex + 1));
+	}
+	else if (State == EGlyphCastState::Idle && KeyIndex < 3)
+	{
+		CastFavorite(KeyIndex);
 	}
 }
 
