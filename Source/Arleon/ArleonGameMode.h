@@ -27,6 +27,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Flora")
 	bool bScatterFloraIfEmpty = true;
 
+	/** Карты, где растения расставлены вручную: здесь ничего не рассыпать. Имя карты без пути. */
+	UPROPERTY(EditAnywhere, Category = "Flora")
+	TArray<FString> MapsWithoutScatter = { TEXT("Lvl_Derevnya") };
+
 	UPROPERTY(EditAnywhere, Category = "Flora")
 	int32 GrassCount = 70;
 
