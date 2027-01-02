@@ -105,6 +105,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Glyphs")
 	void SetFavoriteSpell(int32 SlotIndex, FName SpellKey);
 
+	/** Открыт ли слот избранного 0..2. */
+	UFUNCTION(BlueprintPure, Category = "Glyphs")
+	bool IsFavoriteSlotOpen(int32 SlotIndex) const { return SlotIndex >= 0 && SlotIndex < UnlockedFavoriteSlots; }
+
+	/** Короткая подпись заклинания в слоте избранного. */
+	UFUNCTION(BlueprintPure, Category = "Glyphs")
+	FString GetFavoriteSpellLabel(int32 SlotIndex) const;
+
 	/** Цена заклинания по ключу или -1, если такого нет в книге. */
 	UFUNCTION(BlueprintPure, Category = "Glyphs")
 	int32 GetSpellCost(FName SpellKey) const;

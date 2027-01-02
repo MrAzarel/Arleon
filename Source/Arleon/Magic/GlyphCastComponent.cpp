@@ -97,6 +97,16 @@ const UGlyphCastComponent::FSpellEntry* UGlyphCastComponent::FindSpell(FName Key
 	return Book.Find(Key);
 }
 
+FString UGlyphCastComponent::GetFavoriteSpellLabel(int32 SlotIndex) const
+{
+	if (!FavoriteSpells.IsValidIndex(SlotIndex))
+	{
+		return FString();
+	}
+	const FSpellEntry* Entry = FindSpell(FavoriteSpells[SlotIndex]);
+	return Entry ? Entry->DisplayName.ToString() : FavoriteSpells[SlotIndex].ToString();
+}
+
 int32 UGlyphCastComponent::GetSpellCost(FName SpellKey) const
 {
 	const FSpellEntry* Entry = FindSpell(SpellKey);

@@ -70,6 +70,14 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Souls")
 	float PlantHoldTime = 0.6f;
 
+	/** Радиус, в котором можно собрать дерево, см (от ствола). */
+	UPROPERTY(EditAnywhere, Category = "Souls")
+	float TreeReach = 220.f;
+
+	/** Удержание у ствола дерева, с. */
+	UPROPERTY(EditAnywhere, Category = "Souls")
+	float TreeHoldTime = 1.5f;
+
 	/** Карма за каждое растение с засеянного поля. */
 	UPROPERTY(EditAnywhere, Category = "Souls")
 	float CultivatedKarmaCost = 1.f;
@@ -109,6 +117,9 @@ private:
 	float HoldRequired = 0.f;
 	TWeakObjectPtr<ASoulActor> HoldSoul;
 	bool bHoldIsSoul = false;
+	TWeakObjectPtr<class ASoulPlant> HoldTree;
+
+	class ASoulPlant* FindNearestTree() const;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputMappingContext> MappingContext;

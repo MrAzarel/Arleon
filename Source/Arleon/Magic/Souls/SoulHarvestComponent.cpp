@@ -88,6 +88,7 @@ void USoulHarvestComponent::BeginHold(EHold Kind)
 	}
 
 	ASoulActor* Soul = FindNearestSoul();
+	HoldTree = nullptr;
 
 	if (Kind == EHold::Release)
 	{
@@ -108,6 +109,13 @@ void USoulHarvestComponent::BeginHold(EHold Kind)
 		HoldSoul = Soul;
 		HoldRequired = SoulHoldTime;
 	}
+	else if (ASoulPlant* Tree = FindNearestTree())
+	{
+		// У ствола дерева: дольше, зато 6 душ.
+		HoldSoul = nullptr;
+		HoldTree = Tree;
+		HoldRequired = TreeHoldTime;
+	}
 	else
 	{
 		// Рядом нет души существа: волна сбора с растений, если они есть.
@@ -115,7 +123,7 @@ void USoulHarvestComponent::BeginHold(EHold Kind)
 		const FVector Center = GetOwner()->GetActorLocation();
 		for (TActorIterator<ASoulPlant> It(GetWorld()); It; ++It)
 		{
-			if (It->IsAlive() && FVector::Dist2D(It->GetActorLocation(), Center) <= PlantWaveRadius)
+			if (It->IsAlive() && !It->IsTree() && FVector::Dist2D(It->GetActorLocation(), Center) <= PlantWaveRadius)
 			{
 				bAnyPlant = true;
 				break;
@@ -126,6 +134,7 @@ void USoulHarvestComponent::BeginHold(EHold Kind)
 			return;
 		}
 		HoldSoul = nullptr;
+		HoldTree = nullptr;
 		HoldRequired = PlantHoldTime;
 	}
 
@@ -141,6 +150,7 @@ void USoulHarvestComponent::EndHold(EHold Kind)
 	{
 		Hold = EHold::None; // отпустил клавишу раньше времени
 		HoldSoul = nullptr;
+		HoldTree = nullptr;
 	}
 }
 
@@ -151,6 +161,7 @@ void USoulHarvestComponent::NotifyOwnerHit()
 		UE_LOG(LogArleon, Log, TEXT("Удар прервал сбор души"));
 		Hold = EHold::None;
 		HoldSoul = nullptr;
+		HoldTree = nullptr;
 	}
 }
 
@@ -221,7 +232,45 @@ void USoulHarvestComponent::CompleteHarvest()
 		return;
 	}
 
+	if (ASoulPlant* Tree = HoldTree.Get())
+	{
+		const int32 Souls = Tree->Harvest();
+		HoldTree = nullptr;
+		AddSouls(Souls);
+		if (Tree->bCultivated)
+		{
+			if (Karma)
+			{
+				Karma->AddKarma(-CultivatedKarmaCost * 3.f, TEXT("засушил дерево в саду"));
+			}
+		}
+		UE_LOG(LogArleon, Log, TEXT("Дерево: +%d душ"), Souls);
+		OnSoulHarvested.Broadcast(Souls, Tree->bCultivated ? -CultivatedKarmaCost * 3.f : 0.f);
+		return;
+	}
+
 	HarvestPlants();
+}
+
+ASoulPlant* USoulHarvestComponent::FindNearestTree() const
+{
+	ASoulPlant* Best = nullptr;
+	float BestDist = TreeReach;
+	const FVector Location = GetOwner()->GetActorLocation();
+	for (TActorIterator<ASoulPlant> It(GetWorld()); It; ++It)
+	{
+		if (!It->IsTree() || !It->IsAlive())
+		{
+			continue;
+		}
+		const float Dist = FVector::Dist2D(It->GetActorLocation(), Location);
+		if (Dist <= BestDist)
+		{
+			BestDist = Dist;
+			Best = *It;
+		}
+	}
+	return Best;
 }
 
 int32 USoulHarvestComponent::HarvestPlants()
@@ -232,7 +281,7 @@ int32 USoulHarvestComponent::HarvestPlants()
 
 	for (TActorIterator<ASoulPlant> It(GetWorld()); It; ++It)
 	{
-		if (It->IsAlive() && FVector::Dist2D(It->GetActorLocation(), Center) <= PlantWaveRadius)
+		if (It->IsAlive() && !It->IsTree() && FVector::Dist2D(It->GetActorLocation(), Center) <= PlantWaveRadius)
 		{
 			if (It->bCultivated)
 			{
@@ -392,6 +441,10 @@ void USoulHarvestComponent::DrawDebugHUD() const
 		const int32 Filled = FMath::RoundToInt(Progress * 10.f);
 		Line += FString::Printf(TEXT("   %s [%s%s]"), Hold == EHold::Harvest ? TEXT("Сбор") : TEXT("Отпускание"),
 			*FString::ChrN(Filled, TEXT('#')), *FString::ChrN(10 - Filled, TEXT('.')));
+	}
+	else if (!FindNearestSoul() && FindNearestTree())
+	{
+		Line += TEXT("\nДерево: [F] удерживать 1,5 с — 6 душ, дерево засохнет");
 	}
 	else if (const ASoulActor* Soul = FindNearestSoul())
 	{

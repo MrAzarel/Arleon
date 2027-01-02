@@ -18,6 +18,8 @@
 #include "Magic/GlyphRuneDisplayComponent.h"
 #include "Magic/Souls/SoulHarvestComponent.h"
 #include "Magic/Souls/KarmaSubsystem.h"
+#include "Magic/Souls/SoulFlaskComponent.h"
+#include "Combat/ArleonMeleeComponent.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "Animation/AnimInstance.h"
@@ -78,6 +80,11 @@ AArleonCharacter::AArleonCharacter()
 
 	SoulHarvest = CreateDefaultSubobject<USoulHarvestComponent>(TEXT("SoulHarvest"));
 
+	SoulFlask = CreateDefaultSubobject<USoulFlaskComponent>(TEXT("SoulFlask"));
+	SoulFlask->SetupAttachment(GetMesh());
+
+	Melee = CreateDefaultSubobject<UArleonMeleeComponent>(TEXT("Melee"));
+
 	// Перекат из бесплатного набора Quaternius (CC0), перенесён на Manny. Назад — процедурный кувырок.
 	DodgeAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(TEXT("/Game/Animations/Arleon/A_Roll_Fwd.A_Roll_Fwd")));
 
@@ -105,6 +112,7 @@ void AArleonCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 		APlayerController* PC = Cast<APlayerController>(GetController());
 		GlyphCast->SetupInput(EnhancedInputComponent, PC);
 		SoulHarvest->SetupInput(EnhancedInputComponent, PC);
+		Melee->SetupInput(EnhancedInputComponent, PC);
 
 		// Уворот: Alt и B на геймпаде, тоже без ассетов
 		if (!DodgeAction)
@@ -225,6 +233,7 @@ void AArleonCharacter::ApplyDamage(float Damage, AActor* DamageCauser, const FVe
 	// Удар во время жеста срывает заклинание, во время ввода — ломает.
 	GlyphCast->NotifyCasterHit();
 	SoulHarvest->NotifyOwnerHit();
+	Melee->CancelAttack();
 
 	const float Health = AbilitySystem->GetNumericAttributeBase(USoulAttributeSet::GetHealthAttribute());
 	AbilitySystem->SetNumericAttributeBase(USoulAttributeSet::GetHealthAttribute(), FMath::Max(0.f, Health - Damage));
@@ -309,6 +318,7 @@ void AArleonCharacter::Dodge()
 		return;
 	}
 	GlyphCast->CancelInput();
+	Melee->CancelAttack();
 
 	// Направление: куда жмёт игрок, иначе назад от камеры.
 	DodgeDirection = GetLastMovementInputVector().GetSafeNormal2D();

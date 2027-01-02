@@ -43,7 +43,7 @@ ASoulActor* ASoulActor::SpawnSoul(UWorld* World, const FVector& BodyLocation, in
 
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	ASoulActor* Soul = World->SpawnActor<ASoulActor>(ASoulActor::StaticClass(), BodyLocation + FVector(0.f, 0.f, 120.f), FRotator::ZeroRotator, Params);
+	ASoulActor* Soul = World->SpawnActor<ASoulActor>(ASoulActor::StaticClass(), BodyLocation + FVector(0.f, 0.f, -30.f), FRotator::ZeroRotator, Params);
 	if (Soul)
 	{
 		Soul->SoulValue = Souls;
@@ -119,7 +119,7 @@ void ASoulActor::Tick(float DeltaSeconds)
 	case ESoulFate::Waiting:
 	{
 		// Покачивается и пульсирует. В последние 2 секунды тускнеет — скоро уйдёт.
-		const float Bob = FMath::Sin(Age * 2.5f) * 12.f;
+		const float Bob = FMath::Sin(Age * 2.5f) * 6.f;
 		SetActorLocation(BaseLocation + FVector(0.f, 0.f, Bob));
 		const float Fade = FMath::Clamp(GetTimeLeft() / 2.f, 0.f, 1.f);
 		const float Pulse = 1.f + 0.15f * FMath::Sin(Age * 6.f);

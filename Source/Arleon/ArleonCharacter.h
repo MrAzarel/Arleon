@@ -18,6 +18,8 @@ class USoulAttributeSet;
 class UGlyphCastComponent;
 class UGlyphRuneDisplayComponent;
 class USoulHarvestComponent;
+class USoulFlaskComponent;
+class UArleonMeleeComponent;
 class UInputMappingContext;
 class UAnimSequenceBase;
 struct FInputActionValue;
@@ -60,6 +62,14 @@ class AArleonCharacter : public ACharacter, public IAbilitySystemInterface, publ
 	/** Сбор (F) и отпускание (V) душ */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<USoulHarvestComponent> SoulHarvest;
+
+	/** Фляга душ на поясе */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<USoulFlaskComponent> SoulFlask;
+
+	/** Ближний бой: топор, ЛКМ */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UArleonMeleeComponent> Melee;
 	
 protected:
 
