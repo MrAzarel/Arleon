@@ -361,7 +361,7 @@ void UArleonEnemyWeaponComponent::UpdateArcherMovement(float DeltaTime, APawn* T
 		const float Side = (GetTypeHash(GetOwner()->GetName()) % 2) ? 1.f : -1.f;
 		const FVector Dir = (Away + FVector::CrossProduct(FVector::UpVector, Away) * 0.5f * Side).GetSafeNormal();
 		FVector Goal = Loc + Dir * 600.f;
-		if (const UNavigationSystemV1* Nav = UNavigationSystemV1::GetCurrent<UNavigationSystemV1>(GetWorld()))
+		if (const UNavigationSystemV1* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld()))
 		{
 			FNavLocation Projected;
 			if (Nav->ProjectPointToNavigation(Goal, Projected, FVector(300.f, 300.f, 300.f)))
