@@ -12,7 +12,6 @@ class UDataTable;
 class UEnhancedInputComponent;
 class UInputAction;
 class UInputMappingContext;
-class USpringArmComponent;
 class UCameraComponent;
 class UAnimSequenceBase;
 class APlayerController;
@@ -48,7 +47,6 @@ public:
 	void SetupInput(UEnhancedInputComponent* Input, APlayerController* PlayerController);
 
 	/** Камера, которую нужно приближать во время ввода. */
-	void SetCameraBoom(USpringArmComponent* Boom) { CameraBoom = Boom; }
 
 	/** Камера, на которую накладывается эффект замедления (обесцвечивание, виньетка). */
 	void SetCamera(UCameraComponent* InCamera) { Camera = InCamera; }
@@ -206,15 +204,6 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Glyphs|Timing")
 	float InterruptBurnFraction = 0.5f;
 
-	UPROPERTY(EditAnywhere, Category = "Glyphs|Camera")
-	float DefaultArmLength = 380.f;
-
-	UPROPERTY(EditAnywhere, Category = "Glyphs|Camera")
-	float InputArmLength = 300.f;
-
-	UPROPERTY(EditAnywhere, Category = "Glyphs|Camera")
-	float CameraInterpSpeed = 6.f;
-
 	// ---- Эффект замедления на экране ----
 
 	/** Насыщенность в начале ввода (1 = обычная). К концу таймера падает до SaturationAtTimeout. */
@@ -277,7 +266,6 @@ private:
 	void ReleaseSpell();
 	void BreakSpell();
 	void RestoreTime();
-	void UpdateCamera();
 	void UpdateScreenEffect();
 	void UpdateGesture(float DeltaTime);
 	void PlayOwnerAnimation(const TSoftObjectPtr<UAnimSequenceBase>& Animation, float Duration) const;
@@ -303,9 +291,6 @@ private:
 	int32 GestureIndex = INDEX_NONE;
 
 	float ScreenEffectAlpha = 0.f;
-
-	UPROPERTY(Transient)
-	TObjectPtr<USpringArmComponent> CameraBoom;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UCameraComponent> Camera;

@@ -155,6 +155,7 @@ private:
 	EArleonEnemyWeapon ResolvedWeapon = EArleonEnemyWeapon::None;
 	bool bDead = false;
 	float ShotCooldown = 1.5f;
+	float CombatNotifyCooldown = 0.f;
 	float AimRemaining = -1.f;
 
 	FName AttackSlot = TEXT("DefaultSlot");

@@ -20,6 +20,7 @@
 #include "Magic/Souls/KarmaSubsystem.h"
 #include "Magic/Souls/SoulFlaskComponent.h"
 #include "Combat/ArleonMeleeComponent.h"
+#include "Combat/CombatCameraComponent.h"
 #include "Movement/ArleonTraversalComponent.h"
 #include "Magic/SpellBookComponent.h"
 #include "Movement/SoulAirMotionComponent.h"
@@ -62,9 +63,9 @@ AArleonCharacter::AArleonCharacter()
 	// Create a camera boom (pulls in towards the player if there is a collision)
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
 	CameraBoom->SetupAttachment(RootComponent);
-	// Камера из-за правого плеча: 3,8 м назад, 0,6 м вправо, около 1,7 м над землёй.
-	// При вводе рун GlyphCastComponent приближает её до 3,0 м.
-	CameraBoom->TargetArmLength = 380.0f;
+	// Камера из-за правого плеча: 2,5 м назад, 0,6 м вправо, около 1,7 м над землёй.
+	// Расстояние ведёт CombatCameraComponent: в бою камера отъезжает на 3,8 м.
+	CameraBoom->TargetArmLength = 250.0f;
 	CameraBoom->SocketOffset = FVector(0.0f, 60.0f, 0.0f);
 	CameraBoom->TargetOffset = FVector(0.0f, 0.0f, 75.0f);
 	CameraBoom->bUsePawnControlRotation = true;
@@ -80,7 +81,6 @@ AArleonCharacter::AArleonCharacter()
 	AbilitySystem = CreateDefaultSubobject<UAbilitySystemComponent>(TEXT("AbilitySystem"));
 	SoulAttributes = CreateDefaultSubobject<USoulAttributeSet>(TEXT("SoulAttributes"));
 	GlyphCast = CreateDefaultSubobject<UGlyphCastComponent>(TEXT("GlyphCast"));
-	GlyphCast->SetCameraBoom(CameraBoom);
 	GlyphCast->SetCamera(FollowCamera);
 
 	RuneDisplay = CreateDefaultSubobject<UGlyphRuneDisplayComponent>(TEXT("RuneDisplay"));
@@ -95,6 +95,8 @@ AArleonCharacter::AArleonCharacter()
 	Traversal = CreateDefaultSubobject<UArleonTraversalComponent>(TEXT("Traversal"));
 	SpellBook = CreateDefaultSubobject<USpellBookComponent>(TEXT("SpellBook"));
 	AirMotion = CreateDefaultSubobject<USoulAirMotionComponent>(TEXT("AirMotion"));
+	CombatCamera = CreateDefaultSubobject<UCombatCameraComponent>(TEXT("CombatCamera"));
+	CombatCamera->SetCameraBoom(CameraBoom);
 
 	// Перекат из бесплатного набора Quaternius (CC0), перенесён на Manny. Назад — процедурный кувырок.
 	DodgeAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(TEXT("/Game/Animations/Arleon/A_Roll_Fwd.A_Roll_Fwd")));
@@ -259,6 +261,12 @@ void AArleonCharacter::ApplyDamage(float Damage, AActor* DamageCauser, const FVe
 	if (bIsDead || Damage <= 0.f)
 	{
 		return;
+	}
+
+	// Удар по герою начинает бой, даже если он увернулся или закрылся.
+	if (DamageCauser && DamageCauser != this && DamageCauser->IsA<APawn>())
+	{
+		CombatCamera->NotifyCombat();
 	}
 
 	// Неуязвимость в начале уворота.

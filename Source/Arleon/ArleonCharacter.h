@@ -23,6 +23,7 @@ class UArleonMeleeComponent;
 class UArleonTraversalComponent;
 class USpellBookComponent;
 class USoulAirMotionComponent;
+class UCombatCameraComponent;
 class UInputMappingContext;
 class UAnimSequenceBase;
 struct FInputActionValue;
@@ -85,6 +86,10 @@ class AArleonCharacter : public ACharacter, public IAbilitySystemInterface, publ
 	/** Рывок, Притяжение и Полёт */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<USoulAirMotionComponent> AirMotion;
+
+	/** Камера: близко за плечом, в бою дальше */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UCombatCameraComponent> CombatCamera;
 	
 protected:
 

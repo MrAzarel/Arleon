@@ -13,6 +13,7 @@
 #include "TimerManager.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Animation/AnimInstance.h"
+#include "Combat/CombatCameraComponent.h"
 
 ACombatEnemy::ACombatEnemy()
 {
@@ -213,6 +214,9 @@ void ACombatEnemy::ApplyDamage(float Damage, AActor* DamageCauser, const FVector
 	// only process knockback and effects if we received nonzero damage
 	if (ActualDamage > 0.0f)
 	{
+		// Arleon: удар героя по врагу начинает бой (камера отъезжает)
+		UCombatCameraComponent::NotifyCombatFor(DamageCauser);
+
 		// apply the knockback impulse
 		GetCharacterMovement()->AddImpulse(DamageImpulse, true);
 

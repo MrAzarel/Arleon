@@ -14,7 +14,6 @@
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "GameFramework/PlayerController.h"
-#include "GameFramework/SpringArmComponent.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "Kismet/GameplayStatics.h"
@@ -41,11 +40,6 @@ void UGlyphCastComponent::BeginPlay()
 {
 	Super::BeginPlay();
 	BuildBook();
-
-	if (CameraBoom)
-	{
-		CameraBoom->TargetArmLength = DefaultArmLength;
-	}
 }
 
 void UGlyphCastComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -554,25 +548,12 @@ void UGlyphCastComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		break;
 	}
 
-	UpdateCamera();
 	UpdateScreenEffect();
 
 	if (bShowDebugHUD)
 	{
 		DrawDebugHUD();
 	}
-}
-
-void UGlyphCastComponent::UpdateCamera()
-{
-	if (!CameraBoom)
-	{
-		return;
-	}
-	// Реальное время кадра: камера движется плавно и в замедлении.
-	const float RealDelta = static_cast<float>(FApp::GetDeltaTime());
-	const float Target = State == EGlyphCastState::Inputting ? InputArmLength : DefaultArmLength;
-	CameraBoom->TargetArmLength = FMath::FInterpTo(CameraBoom->TargetArmLength, Target, RealDelta, CameraInterpSpeed);
 }
 
 void UGlyphCastComponent::UpdateScreenEffect()

@@ -3,6 +3,7 @@
 #include "ArleonEnemyWeaponComponent.h"
 #include "ArleonArrow.h"
 #include "ArleonGrip.h"
+#include "CombatCameraComponent.h"
 #include "Arleon.h"
 
 #include "Components/SkeletalMeshComponent.h"
@@ -228,6 +229,17 @@ void UArleonEnemyWeaponComponent::UpdateAI(float DeltaTime)
 	if (Dist > SightRange && AttackElapsed < 0.f && AimRemaining <= 0.f)
 	{
 		return; // героя не видно — стоим
+	}
+
+	// Пока враг видит героя, идёт бой: камера героя отъезжает. Через стены не считается.
+	CombatNotifyCooldown -= DeltaTime;
+	if (CombatNotifyCooldown <= 0.f)
+	{
+		CombatNotifyCooldown = 0.25f;
+		if (AI->LineOfSightTo(Target))
+		{
+			UCombatCameraComponent::NotifyCombatFor(Target);
+		}
 	}
 
 	if (ResolvedWeapon == EArleonEnemyWeapon::Sword || Dist <= SwordReach)
