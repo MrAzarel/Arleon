@@ -117,6 +117,14 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Glyphs")
 	int32 GetSpellCost(FName SpellKey) const;
 
+	/** Все заклинания книги по порядку: для книги заклинаний на B. */
+	void GetSpellList(TArray<FSoulSpellInfo>& OutSpells) const;
+
+	/** Ключ заклинания в слоте избранного (None — пусто). */
+	FName GetFavoriteSpell(int32 SlotIndex) const { return FavoriteSpells.IsValidIndex(SlotIndex) ? FavoriteSpells[SlotIndex] : NAME_None; }
+
+	int32 GetUnlockedFavoriteSlots() const { return UnlockedFavoriteSlots; }
+
 	// ---- События для анимации и интерфейса ----
 
 	UPROPERTY(BlueprintAssignable, Category = "Glyphs")
@@ -154,15 +162,15 @@ protected:
 
 	/** Руны, доступные сейчас. В начале игры — Энергия и Сила. */
 	UPROPERTY(EditAnywhere, Category = "Glyphs|Progress")
-	TArray<EGlyph> UnlockedGlyphs = { EGlyph::Energy, EGlyph::Force };
+	TArray<EGlyph> UnlockedGlyphs = { EGlyph::Energy, EGlyph::Force, EGlyph::Air };
 
 	/** Ключи заклинаний в слотах избранного (Q, E, R). */
 	UPROPERTY(EditAnywhere, Category = "Glyphs|Progress")
-	TArray<FName> FavoriteSpells = { FName(TEXT("1")) };
+	TArray<FName> FavoriteSpells = { FName(TEXT("1")), FName(TEXT("3-2")), FName(TEXT("3-1")) };
 
 	/** Сколько слотов избранного открыто: 1 в начале, 3 в конце. */
 	UPROPERTY(EditAnywhere, Category = "Glyphs|Progress", meta = (ClampMin = "0", ClampMax = "3"))
-	int32 UnlockedFavoriteSlots = 1;
+	int32 UnlockedFavoriteSlots = 3;
 
 	UPROPERTY(EditAnywhere, Category = "Glyphs|Timing")
 	float InputTimeDilation = 0.12f;
@@ -251,6 +259,7 @@ private:
 	struct FSpellEntry
 	{
 		FText DisplayName;
+		FText Description;
 		TSubclassOf<class UGameplayAbility> Ability;
 		int32 Cost = 0;
 	};

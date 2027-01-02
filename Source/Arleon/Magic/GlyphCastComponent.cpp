@@ -70,6 +70,7 @@ void UGlyphCastComponent::BuildBook()
 		{
 			FSpellEntry Entry;
 			Entry.DisplayName = Row.DisplayName;
+			Entry.Description = Row.Description;
 			Entry.Ability = Row.Ability;
 			Entry.Cost = Row.SoulCost > 0 ? Row.SoulCost : ArleonGlyphs::DefaultCostForLength(ArleonGlyphs::KeyLength(Key));
 			Book.Add(Key, Entry);
@@ -77,19 +78,58 @@ void UGlyphCastComponent::BuildBook()
 		return;
 	}
 
-	// Встроенная книга, пока в редакторе не создана Data Table.
-	auto Add = [this](const TCHAR* Key, const TCHAR* Name, TSubclassOf<UGameplayAbility> Ability)
+	// Встроенная книга, пока в редакторе не создана Data Table. Числа — из дизайн-документа.
+	auto Add = [this](const TCHAR* Key, const TCHAR* Name, TSubclassOf<UGameplayAbility> Ability, const TCHAR* Description)
 	{
 		FSpellEntry Entry;
 		Entry.DisplayName = FText::FromString(Name);
+		Entry.Description = FText::FromString(Description);
 		Entry.Ability = Ability;
 		Entry.Cost = ArleonGlyphs::DefaultCostForLength(ArleonGlyphs::KeyLength(FName(Key)));
 		Book.Add(FName(Key), Entry);
 	};
-	Add(TEXT("1"),   TEXT("Искра души"),   USpell_SoulSpark::StaticClass());
-	Add(TEXT("2"),   TEXT("Толчок"),       USpell_Push::StaticClass());
-	Add(TEXT("1-2"), TEXT("Копьё души"),   USpell_SoulSpear::StaticClass());
-	Add(TEXT("2-1"), TEXT("Ударная волна"), USpell_ShockWave::StaticClass());
+	Add(TEXT("1"),     TEXT("Искра души"),    USpell_SoulSpark::StaticClass(),
+		TEXT("Сгусток душевной энергии летит туда, куда смотрит камера. 20 урона первой цели."));
+	Add(TEXT("2"),     TEXT("Толчок"),        USpell_Push::StaticClass(),
+		TEXT("Волна силы перед героем: конус 4 м, слабый урон, врагов отбрасывает."));
+	Add(TEXT("1-2"),   TEXT("Копьё души"),    USpell_SoulSpear::StaticClass(),
+		TEXT("Пробивающий снаряд: 45 урона всем врагам на линии до первой стены."));
+	Add(TEXT("2-1"),   TEXT("Ударная волна"), USpell_ShockWave::StaticClass(),
+		TEXT("Кольцо 5 м вокруг героя: урон и отбрасывание всех, кто рядом."));
+	Add(TEXT("3-2"),   TEXT("Вихрь"),         USpell_Whirlwind::StaticClass(),
+		TEXT("Вихрь подбрасывает героя на 4 м вверх и отталкивает врагов рядом. Подходит, чтобы запрыгнуть на высокий уступ."));
+	Add(TEXT("3-1"),   TEXT("Рывок"),         USpell_AirDash::StaticClass(),
+		TEXT("Бросок по ветру на 8 м туда, куда смотрит камера. Работает и в прыжке."));
+	Add(TEXT("3-3-2"), TEXT("Полёт"),         USpell_Flight::StaticClass(),
+		TEXT("3 секунды парения: герой не падает и летит туда, куда ведёшь. Пробел — немного вверх."));
+	Add(TEXT("2-3-1"), TEXT("Притяжение"),    USpell_Pull::StaticClass(),
+		TEXT("Нить воздуха по прицелу до 20 м. Врага тянет к герою, а если попасть в стену или уступ, герой сам летит к этой точке."));
+}
+
+void UGlyphCastComponent::GetSpellList(TArray<FSoulSpellInfo>& OutSpells) const
+{
+	OutSpells.Reset();
+	for (const TPair<FName, FSpellEntry>& Pair : Book)
+	{
+		FSoulSpellInfo Info;
+		Info.Key = Pair.Key;
+		Info.DisplayName = Pair.Value.DisplayName;
+		Info.Description = Pair.Value.Description;
+		Info.Cost = Pair.Value.Cost;
+		Info.bAvailable = true;
+		for (const EGlyph Glyph : ArleonGlyphs::ParseSpellKey(Pair.Key))
+		{
+			Info.bAvailable &= UnlockedGlyphs.Contains(Glyph);
+		}
+		OutSpells.Add(Info);
+	}
+	// Сначала короткие связки, внутри — по ключу.
+	OutSpells.StableSort([](const FSoulSpellInfo& A, const FSoulSpellInfo& B)
+	{
+		const int32 LenA = ArleonGlyphs::KeyLength(A.Key);
+		const int32 LenB = ArleonGlyphs::KeyLength(B.Key);
+		return LenA != LenB ? LenA < LenB : A.Key.ToString() < B.Key.ToString();
+	});
 }
 
 const UGlyphCastComponent::FSpellEntry* UGlyphCastComponent::FindSpell(FName Key) const
@@ -99,7 +139,7 @@ const UGlyphCastComponent::FSpellEntry* UGlyphCastComponent::FindSpell(FName Key
 
 FString UGlyphCastComponent::GetFavoriteSpellLabel(int32 SlotIndex) const
 {
-	if (!FavoriteSpells.IsValidIndex(SlotIndex))
+	if (!FavoriteSpells.IsValidIndex(SlotIndex) || FavoriteSpells[SlotIndex].IsNone())
 	{
 		return FString();
 	}
@@ -258,6 +298,10 @@ void UGlyphCastComponent::CastFavorite(int32 SlotIndex)
 	}
 
 	const FName Key = FavoriteSpells[SlotIndex];
+	if (Key.IsNone())
+	{
+		return; // пустой слот: назначь заклинание в книге (B)
+	}
 	const FSpellEntry* Entry = FindSpell(Key);
 	if (!Entry)
 	{

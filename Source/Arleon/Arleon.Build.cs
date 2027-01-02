@@ -43,6 +43,7 @@ public class Arleon : ModuleRules
 			"Arleon/Variant_SideScrolling/Interfaces",
 			"Arleon/Variant_SideScrolling/UI",
 			"Arleon/Magic",
+			"Arleon/Movement",
 			"Arleon/Magic/Spells",
 			"Arleon/Magic/Souls",
 			"Arleon/Combat",

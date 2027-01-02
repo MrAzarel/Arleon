@@ -83,7 +83,7 @@ void AArleonGameMode::ScatterFlora()
 				continue;
 			}
 			const AActor* HitActor = Hit.GetActor();
-			if (HitActor && (HitActor->GetClass()->GetName().Contains(TEXT("Lava")) || HitActor->IsA<APawn>()))
+			if (HitActor && (HitActor->GetClass()->GetName().Contains(TEXT("Lava")) || HitActor->IsA<APawn>() || HitActor->ActorHasTag(TEXT("ArleonTestRoom"))))
 			{
 				continue;
 			}

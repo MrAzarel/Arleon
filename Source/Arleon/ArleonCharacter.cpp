@@ -20,6 +20,8 @@
 #include "Magic/Souls/KarmaSubsystem.h"
 #include "Magic/Souls/SoulFlaskComponent.h"
 #include "Combat/ArleonMeleeComponent.h"
+#include "Movement/ArleonTraversalComponent.h"
+#include "Magic/SpellBookComponent.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "Animation/AnimInstance.h"
@@ -27,6 +29,8 @@
 #include "TimerManager.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerStart.h"
+#include "EngineUtils.h"
 
 AArleonCharacter::AArleonCharacter()
 {
@@ -84,6 +88,8 @@ AArleonCharacter::AArleonCharacter()
 	SoulFlask->SetupAttachment(GetMesh());
 
 	Melee = CreateDefaultSubobject<UArleonMeleeComponent>(TEXT("Melee"));
+	Traversal = CreateDefaultSubobject<UArleonTraversalComponent>(TEXT("Traversal"));
+	SpellBook = CreateDefaultSubobject<USpellBookComponent>(TEXT("SpellBook"));
 
 	// Перекат из бесплатного набора Quaternius (CC0), перенесён на Manny. Назад — процедурный кувырок.
 	DodgeAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(TEXT("/Game/Animations/Arleon/A_Roll_Fwd.A_Roll_Fwd")));
@@ -98,8 +104,9 @@ void AArleonCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 	if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(PlayerInputComponent)) {
 		
 		// Jumping
-		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Started, this, &ACharacter::Jump);
-		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, &ACharacter::StopJumping);
+		// Пробел: паркур, если рядом препятствие, иначе обычный прыжок
+		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Started, this, &AArleonCharacter::DoJumpStart);
+		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, &AArleonCharacter::DoJumpEnd);
 
 		// Moving
 		EnhancedInputComponent->BindAction(MoveAction, ETriggerEvent::Triggered, this, &AArleonCharacter::Move);
@@ -113,6 +120,8 @@ void AArleonCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 		GlyphCast->SetupInput(EnhancedInputComponent, PC);
 		SoulHarvest->SetupInput(EnhancedInputComponent, PC);
 		Melee->SetupInput(EnhancedInputComponent, PC);
+		Traversal->SetupInput(EnhancedInputComponent, PC);
+		SpellBook->SetupInput(EnhancedInputComponent, PC);
 
 		// Уворот: Alt и B на геймпаде, тоже без ассетов
 		if (!DodgeAction)
@@ -122,8 +131,22 @@ void AArleonCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 			DodgeMappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Dodge"));
 			DodgeMappingContext->MapKey(DodgeAction, EKeys::LeftAlt);
 			DodgeMappingContext->MapKey(DodgeAction, EKeys::Gamepad_FaceButton_Right);
+
+			// F1 — к старту, F2–F4 — в тестовые комнаты Lvl_Combat.
+			const FKey RoomKeys[4] = { EKeys::F1, EKeys::F2, EKeys::F3, EKeys::F4 };
+			for (int32 i = 0; i < 4; ++i)
+			{
+				UInputAction* Action = NewObject<UInputAction>(this, *FString::Printf(TEXT("IA_GoToRoom%d"), i));
+				Action->ValueType = EInputActionValueType::Boolean;
+				DodgeMappingContext->MapKey(Action, RoomKeys[i]);
+				RoomActions.Add(Action);
+			}
 		}
 		EnhancedInputComponent->BindAction(DodgeAction, ETriggerEvent::Started, this, &AArleonCharacter::Dodge);
+		for (int32 i = 0; i < RoomActions.Num(); ++i)
+		{
+			EnhancedInputComponent->BindActionInstanceLambda(RoomActions[i].Get(), ETriggerEvent::Started, [this, i](const FInputActionInstance&) { GoToRoom(i); });
+		}
 		if (PC)
 		{
 			if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer()))
@@ -188,7 +211,16 @@ void AArleonCharacter::DoLook(float Yaw, float Pitch)
 
 void AArleonCharacter::DoJumpStart()
 {
-	// signal the character to jump
+	if (bIsDead || bIsDodging)
+	{
+		return;
+	}
+	// Перепрыгнуть, перелезть или вскарабкаться, если перед героем подходящее препятствие.
+	if (Traversal->TryTraverse())
+	{
+		return;
+	}
+	Melee->StopBlock();
 	Jump();
 }
 
@@ -230,6 +262,12 @@ void AArleonCharacter::ApplyDamage(float Damage, AActor* DamageCauser, const FVe
 		return;
 	}
 
+	// Блок топором: удар спереди не проходит, в начале блока — парирование.
+	if (Melee->TryBlockHit(DamageCauser, Damage) && Damage <= 0.f)
+	{
+		return;
+	}
+
 	// Удар во время жеста срывает заклинание, во время ввода — ломает.
 	GlyphCast->NotifyCasterHit();
 	SoulHarvest->NotifyOwnerHit();
@@ -253,6 +291,9 @@ void AArleonCharacter::HandleDeath()
 	}
 	bIsDead = true;
 	UE_LOG(LogArleon, Log, TEXT("Герой погиб"));
+	Traversal->CancelTraversal();
+	Melee->StopBlock();
+	SpellBook->Close();
 
 	if (APlayerController* PC = Cast<APlayerController>(GetController()))
 	{
@@ -288,6 +329,33 @@ void AArleonCharacter::AddKarma(float Delta)
 	}
 }
 
+void AArleonCharacter::GoToRoom(int32 Index)
+{
+	// Точки задаёт скрипт Tools/BuildCombatRooms.py: TargetPoint с тегами ArleonRoomSpawn и Room<N>.
+	AActor* Target = nullptr;
+	const FName RoomTag(*FString::Printf(TEXT("Room%d"), Index));
+	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+	{
+		if (Index == 0 ? It->IsA<APlayerStart>() : (It->ActorHasTag(TEXT("ArleonRoomSpawn")) && It->ActorHasTag(RoomTag)))
+		{
+			Target = *It;
+			break;
+		}
+	}
+	if (!Target)
+	{
+		UE_LOG(LogArleon, Warning, TEXT("Комната %d не найдена на уровне"), Index);
+		return;
+	}
+	Traversal->CancelTraversal();
+	GetCharacterMovement()->StopMovementImmediately();
+	TeleportTo(Target->GetActorLocation() + FVector(0.f, 0.f, 10.f), Target->GetActorRotation());
+	if (AController* PC = GetController())
+	{
+		PC->SetControlRotation(FRotator(-10.f, Target->GetActorRotation().Yaw, 0.f));
+	}
+}
+
 void AArleonCharacter::UnlockAllGlyphs()
 {
 	for (int32 i = 1; i <= 6; ++i)
@@ -317,8 +385,13 @@ void AArleonCharacter::Dodge()
 	{
 		return;
 	}
+	if (Traversal->IsTraversing())
+	{
+		return;
+	}
 	GlyphCast->CancelInput();
 	Melee->CancelAttack();
+	Melee->StopBlock();
 
 	// Направление: куда жмёт игрок, иначе назад от камеры.
 	DodgeDirection = GetLastMovementInputVector().GetSafeNormal2D();

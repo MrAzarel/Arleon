@@ -1,4 +1,4 @@
-// Arleon — ближний бой: рунный топор-заглушка и комбо из трёх ударов на ЛКМ.
+// Arleon — ближний бой: рунный топор отца, комбо из трёх ударов на ЛКМ, блок на ПКМ.
 // По дизайну герой дерётся слабо: оружие — запасной вариант, магия сильнее.
 
 #pragma once
@@ -17,6 +17,7 @@ class UInputMappingContext;
 class APlayerController;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnMeleeHit, AActor*, Target, float, Damage);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnMeleeBlocked, AActor*, Attacker, bool, bParried);
 
 UCLASS(ClassGroup = (Arleon), meta = (BlueprintSpawnableComponent))
 class UArleonMeleeComponent : public UActorComponent
@@ -39,8 +40,27 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Melee")
 	bool IsAttacking() const { return bAttacking; }
 
+	/** Поднять топор для блока (ПКМ). */
+	UFUNCTION(BlueprintCallable, Category = "Melee|Block")
+	void StartBlock();
+
+	UFUNCTION(BlueprintCallable, Category = "Melee|Block")
+	void StopBlock();
+
+	UFUNCTION(BlueprintPure, Category = "Melee|Block")
+	bool IsBlocking() const { return bBlocking; }
+
+	/**
+	 * Вызывается из ApplyDamage героя. true — удар принят топором, урон не проходит.
+	 * В первые ParryWindow секунд блока — парирование: атакующий отлетает и теряет удар.
+	 */
+	bool TryBlockHit(AActor* Attacker, float& InOutDamage);
+
 	UPROPERTY(BlueprintAssignable, Category = "Melee")
 	FOnMeleeHit OnHit;
+
+	UPROPERTY(BlueprintAssignable, Category = "Melee|Block")
+	FOnMeleeBlocked OnBlocked;
 
 protected:
 	virtual void BeginPlay() override;
@@ -84,6 +104,40 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Melee|Animation")
 	FName AnimationSlotName = TEXT("DefaultSlot");
 
+	// ---- Блок ----
+
+	/** Половина угла, в котором блок держит удары, градусы. */
+	UPROPERTY(EditAnywhere, Category = "Melee|Block", meta = (ClampMin = "10", ClampMax = "180"))
+	float BlockHalfAngle = 70.f;
+
+	/** Какая доля урона проходит сквозь блок. */
+	UPROPERTY(EditAnywhere, Category = "Melee|Block", meta = (ClampMin = "0", ClampMax = "1"))
+	float BlockDamageFraction = 0.f;
+
+	/** Окно парирования с начала блока, с. */
+	UPROPERTY(EditAnywhere, Category = "Melee|Block")
+	float ParryWindow = 0.25f;
+
+	/** Насколько отбрасывает героя принятый удар, см/с. */
+	UPROPERTY(EditAnywhere, Category = "Melee|Block")
+	float BlockPushback = 250.f;
+
+	/** Насколько отбрасывает врага парирование, см/с. */
+	UPROPERTY(EditAnywhere, Category = "Melee|Block")
+	float ParryKnockback = 700.f;
+
+	/** Поза блока (повторяется, пока держишь ПКМ). */
+	UPROPERTY(EditAnywhere, Category = "Melee|Animation")
+	TSoftObjectPtr<UAnimSequenceBase> BlockIdleAnimation;
+
+	/** Удар по блоку. */
+	UPROPERTY(EditAnywhere, Category = "Melee|Animation")
+	TSoftObjectPtr<UAnimSequenceBase> BlockHitAnimation;
+
+	/** Парирование. */
+	UPROPERTY(EditAnywhere, Category = "Melee|Animation")
+	TSoftObjectPtr<UAnimSequenceBase> ParryAnimation;
+
 	// ---- Оружие ----
 
 	/** Готовая модель оружия. Пусто — топор-заглушка из простых фигур. */
@@ -94,7 +148,14 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Melee|Weapon")
 	FName WeaponSocket = TEXT("hand_r");
 
-	/** Положение оружия в руке: подбери в Blueprint, если топор держится криво. */
+	/**
+	 * Хват считается сам по костям пальцев (рукоять поперёк ладони, лезвие вперёд).
+	 * Если выключить — топор просто крепится к сокету со смещением WeaponOffset.
+	 */
+	UPROPERTY(EditAnywhere, Category = "Melee|Weapon")
+	bool bAutoGrip = true;
+
+	/** Доводка положения в руке поверх автоматического хвата: подбери, если топор держится криво. */
 	UPROPERTY(EditAnywhere, Category = "Melee|Weapon")
 	FTransform WeaponOffset = FTransform(FRotator(0.f, 0.f, 0.f), FVector(0.f, 0.f, 0.f));
 
@@ -105,12 +166,20 @@ private:
 	void StartSwing(int32 Index);
 	void DoHitTrace();
 	void BuildWeapon();
+	bool ComputeAutoGrip(FTransform& OutGrip) const;
+	bool PlayAnim(const TSoftObjectPtr<UAnimSequenceBase>& Animation, float Duration, int32 LoopCount = 1) const;
+	void StopAnim(float BlendOut) const;
 
 	bool bAttacking = false;
 	bool bHitDone = false;
 	bool bComboQueued = false;
 	int32 ComboIndex = 0;
 	float Elapsed = 0.f;
+
+	bool bBlocking = false;
+	double BlockStartTime = -100.0;
+	float BlockReactionRemaining = 0.f;
+	bool bSavedOrientToMovement = true;
 
 	UPROPERTY(Transient)
 	TObjectPtr<USceneComponent> WeaponRoot;
@@ -120,4 +189,7 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> AttackAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> BlockAction;
 };

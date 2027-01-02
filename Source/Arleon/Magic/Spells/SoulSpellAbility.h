@@ -135,3 +135,118 @@ class USpell_ShockWave : public USoulBlastSpell
 public:
 	USpell_ShockWave();
 };
+
+// ---- Руна воздуха (3) ----
+
+/** 3 → 2 — Вихрь: подбрасывает героя на 4 м и отталкивает врагов рядом. */
+UCLASS()
+class USpell_Whirlwind : public USoulBlastSpell
+{
+	GENERATED_BODY()
+public:
+	USpell_Whirlwind();
+protected:
+	virtual void ExecuteSpell(ACharacter* Caster) override;
+
+	/** Высота подброса, см. */
+	UPROPERTY(EditDefaultsOnly, Category = "Spell")
+	float LaunchHeight = 400.f;
+};
+
+/**
+ * База для заклинаний, которые быстро переносят героя по прямой (Рывок, Притяжение к стене).
+ * Движение идёт по таймеру со sweep, поэтому герой останавливается о стену.
+ */
+UCLASS(Abstract)
+class USoulTravelSpell : public USoulSpellAbility
+{
+	GENERATED_BODY()
+
+protected:
+	void StartTravel(ACharacter* Caster, const FVector& Target, float Duration, const FVector& ExitVelocity);
+
+	/** Ранит и отталкивает врагов, через которых пролетает герой (0 — не трогать). */
+	UPROPERTY(EditDefaultsOnly, Category = "Spell")
+	float PassDamage = 0.f;
+
+private:
+	void StepTravel();
+	void FinishTravel(bool bBlocked);
+
+	TWeakObjectPtr<ACharacter> Traveller;
+	FVector TravelStart = FVector::ZeroVector;
+	FVector TravelEnd = FVector::ZeroVector;
+	FVector TravelExitVelocity = FVector::ZeroVector;
+	float TravelDuration = 0.f;
+	double TravelStartTime = 0.0;
+	FTimerHandle TravelTimer;
+	TSet<TWeakObjectPtr<AActor>> TravelHit;
+};
+
+/** 3 → 1 — Рывок: бросок на 8 м по направлению камеры. */
+UCLASS()
+class USpell_AirDash : public USoulTravelSpell
+{
+	GENERATED_BODY()
+public:
+	USpell_AirDash();
+protected:
+	virtual void ExecuteSpell(ACharacter* Caster) override;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Spell")
+	float Distance = 800.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Spell")
+	float Duration = 0.28f;
+};
+
+/** 2 → 3 → 1 — Притяжение: врага тянет к герою, героя — к стене или уступу. */
+UCLASS()
+class USpell_Pull : public USoulTravelSpell
+{
+	GENERATED_BODY()
+public:
+	USpell_Pull();
+protected:
+	virtual void ExecuteSpell(ACharacter* Caster) override;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Spell")
+	float Range = 2000.f;
+
+	/** Скорость, с которой врага тянет к герою, см/с. */
+	UPROPERTY(EditDefaultsOnly, Category = "Spell")
+	float PullSpeed = 1500.f;
+
+	/** Скорость полёта героя к точке, см/с. */
+	UPROPERTY(EditDefaultsOnly, Category = "Spell")
+	float TravelSpeed = 2200.f;
+};
+
+/** 3 → 3 → 2 — Полёт: 3 с парения, управление как при ходьбе. */
+UCLASS()
+class USpell_Flight : public USoulSpellAbility
+{
+	GENERATED_BODY()
+public:
+	USpell_Flight();
+protected:
+	virtual void ExecuteSpell(ACharacter* Caster) override;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Spell")
+	float FlightTime = 3.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Spell")
+	float FlySpeed = 650.f;
+
+	/** Начальный подъём, см/с. */
+	UPROPERTY(EditDefaultsOnly, Category = "Spell")
+	float LiftSpeed = 350.f;
+
+private:
+	void EndFlight();
+
+	TWeakObjectPtr<ACharacter> Flyer;
+	FTimerHandle FlightTimer;
+	float SavedMaxFlySpeed = 0.f;
+	float SavedBrakingFlying = 0.f;
+};

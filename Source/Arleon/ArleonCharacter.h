@@ -20,6 +20,8 @@ class UGlyphRuneDisplayComponent;
 class USoulHarvestComponent;
 class USoulFlaskComponent;
 class UArleonMeleeComponent;
+class UArleonTraversalComponent;
+class USpellBookComponent;
 class UInputMappingContext;
 class UAnimSequenceBase;
 struct FInputActionValue;
@@ -70,6 +72,14 @@ class AArleonCharacter : public ACharacter, public IAbilitySystemInterface, publ
 	/** Ближний бой: топор, ЛКМ */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UArleonMeleeComponent> Melee;
+
+	/** Спринт (Shift) и паркур (пробел) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UArleonTraversalComponent> Traversal;
+
+	/** Книга заклинаний (B) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<USpellBookComponent> SpellBook;
 	
 protected:
 
@@ -130,6 +140,10 @@ public:
 	/** Чит: изменить карму, например AddKarma -60. */
 	UFUNCTION(Exec)
 	void AddKarma(float Delta);
+
+	/** Телепорт в тестовую комнату Lvl_Combat: 0 — старт, 1–3 — комнаты (F1–F4). */
+	UFUNCTION(Exec)
+	void GoToRoom(int32 Index);
 
 	/** Перекат в духе Ведьмака 3: ~4 м, резкий старт и замедление в конце. Alt и B на геймпаде. */
 	UFUNCTION(BlueprintCallable, Category="Dodge")
@@ -200,6 +214,9 @@ protected:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputMappingContext> DodgeMappingContext;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UInputAction>> RoomActions;
 
 protected:
 

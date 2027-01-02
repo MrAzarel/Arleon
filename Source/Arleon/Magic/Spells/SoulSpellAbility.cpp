@@ -9,6 +9,9 @@
 #include "Kismet/GameplayStatics.h"
 #include "DrawDebugHelpers.h"
 #include "CombatDamageable.h"
+#include "Movement/ArleonTraversalComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "TimerManager.h"
 
 USoulSpellAbility::USoulSpellAbility()
 {
@@ -229,4 +232,257 @@ USpell_ShockWave::USpell_ShockWave()
 	ConeHalfAngle = 180.f;
 	KnockbackImpulse = 800.f;
 	LiftImpulse = 250.f;
+}
+
+// ---------------------------------------------------------------------------
+// Руна воздуха
+
+namespace
+{
+	FVector CameraFlatForward(const ACharacter* Caster)
+	{
+		if (const AController* Controller = Caster->GetController())
+		{
+			return FRotator(0.f, Controller->GetControlRotation().Yaw, 0.f).Vector();
+		}
+		return Caster->GetActorForwardVector();
+	}
+
+	/** Полёт и перенос героя не должны сбивать паркур, который тоже держит режим Flying. */
+	bool IsTraversing(const ACharacter* Character)
+	{
+		const UArleonTraversalComponent* Traversal = Character ? Character->FindComponentByClass<UArleonTraversalComponent>() : nullptr;
+		return Traversal && Traversal->IsTraversing();
+	}
+}
+
+USpell_Whirlwind::USpell_Whirlwind()
+{
+	// Врагов рядом только отталкивает: 1 урона нужен, чтобы шаблонные враги приняли толчок.
+	Damage = 1.f;
+	Radius = 300.f;
+	ConeHalfAngle = 180.f;
+	KnockbackImpulse = 700.f;
+	LiftImpulse = 450.f;
+}
+
+void USpell_Whirlwind::ExecuteSpell(ACharacter* Caster)
+{
+	Super::ExecuteSpell(Caster);
+
+	const UCharacterMovementComponent* Move = Caster->GetCharacterMovement();
+	const float Gravity = Move ? FMath::Abs(Move->GetGravityZ()) : 980.f;
+	const float LaunchSpeed = FMath::Sqrt(2.f * Gravity * LaunchHeight);
+	Caster->LaunchCharacter(FVector(0.f, 0.f, LaunchSpeed), false, true);
+
+	if (bDrawDebug)
+	{
+		const FVector Base = Caster->GetActorLocation() - FVector(0.f, 0.f, 90.f);
+		for (int32 i = 0; i < 4; ++i)
+		{
+			DrawDebugCircle(Caster->GetWorld(), Base + FVector(0.f, 0.f, i * 60.f), 60.f + i * 25.f, 24, FColor(200, 240, 255), false, 0.8f, 0, 2.f,
+				FVector::ForwardVector, FVector::RightVector, false);
+		}
+	}
+}
+
+void USoulTravelSpell::StartTravel(ACharacter* Caster, const FVector& Target, float Duration, const FVector& ExitVelocity)
+{
+	UWorld* World = Caster->GetWorld();
+	World->GetTimerManager().ClearTimer(TravelTimer);
+
+	Traveller = Caster;
+	TravelStart = Caster->GetActorLocation();
+	TravelEnd = Target;
+	TravelDuration = FMath::Max(0.05f, Duration);
+	TravelExitVelocity = ExitVelocity;
+	TravelStartTime = World->GetTimeSeconds();
+	TravelHit.Reset();
+
+	UCharacterMovementComponent* Move = Caster->GetCharacterMovement();
+	Move->StopMovementImmediately();
+	Move->SetMovementMode(MOVE_Flying);
+
+	const FVector Flat = FVector(Target.X - TravelStart.X, Target.Y - TravelStart.Y, 0.f);
+	if (!Flat.IsNearlyZero())
+	{
+		Caster->SetActorRotation(Flat.Rotation());
+	}
+
+	World->GetTimerManager().SetTimer(TravelTimer, FTimerDelegate::CreateUObject(this, &USoulTravelSpell::StepTravel), 1.f / 90.f, true);
+
+	if (bDrawDebug)
+	{
+		DrawDebugLine(World, TravelStart, Target, FColor(200, 240, 255), false, 0.5f, 0, 3.f);
+	}
+}
+
+void USoulTravelSpell::StepTravel()
+{
+	ACharacter* Caster = Traveller.Get();
+	if (!Caster)
+	{
+		GetWorld()->GetTimerManager().ClearTimer(TravelTimer);
+		return;
+	}
+
+	const float Alpha = FMath::Clamp(static_cast<float>((Caster->GetWorld()->GetTimeSeconds() - TravelStartTime) / TravelDuration), 0.f, 1.f);
+	// Быстрый старт и мягкая остановка.
+	const float Eased = 1.f - FMath::Square(1.f - Alpha);
+	const FVector Desired = FMath::Lerp(TravelStart, TravelEnd, Eased);
+
+	FHitResult Hit;
+	Caster->SetActorLocation(Desired, true, &Hit);
+	Caster->GetCharacterMovement()->Velocity = FVector::ZeroVector;
+
+	if (PassDamage > 0.f)
+	{
+		FCollisionObjectQueryParams Types(ECC_Pawn);
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(SoulTravel), false, Caster);
+		TArray<FOverlapResult> Overlaps;
+		Caster->GetWorld()->OverlapMultiByObjectType(Overlaps, Caster->GetActorLocation(), FQuat::Identity, Types, FCollisionShape::MakeSphere(120.f), Params);
+		const FVector Dir = (TravelEnd - TravelStart).GetSafeNormal2D();
+		for (const FOverlapResult& Overlap : Overlaps)
+		{
+			AActor* Target = Overlap.GetActor();
+			if (Target && !TravelHit.Contains(Target))
+			{
+				TravelHit.Add(Target);
+				DealDamage(Caster, Target, PassDamage, Target->GetActorLocation(), Dir * 600.f + FVector(0.f, 0.f, 250.f));
+			}
+		}
+	}
+
+	if (Hit.bBlockingHit || Alpha >= 1.f)
+	{
+		FinishTravel(Hit.bBlockingHit);
+	}
+}
+
+void USoulTravelSpell::FinishTravel(bool bBlocked)
+{
+	GetWorld()->GetTimerManager().ClearTimer(TravelTimer);
+	ACharacter* Caster = Traveller.Get();
+	if (!Caster || IsTraversing(Caster))
+	{
+		return;
+	}
+	UCharacterMovementComponent* Move = Caster->GetCharacterMovement();
+	if (Move->MovementMode == MOVE_Flying)
+	{
+		Move->SetMovementMode(MOVE_Falling);
+	}
+	Move->Velocity = bBlocked ? FVector(0.f, 0.f, FMath::Max(0.f, TravelExitVelocity.Z)) : TravelExitVelocity;
+}
+
+USpell_AirDash::USpell_AirDash()
+{
+}
+
+void USpell_AirDash::ExecuteSpell(ACharacter* Caster)
+{
+	// По направлению движения, если игрок его держит, иначе — куда смотрит камера.
+	FVector Dir = Caster->GetLastMovementInputVector().GetSafeNormal2D();
+	if (Dir.IsNearlyZero())
+	{
+		Dir = CameraFlatForward(Caster);
+	}
+	const FVector Target = Caster->GetActorLocation() + Dir * Distance + FVector(0.f, 0.f, 20.f);
+	StartTravel(Caster, Target, Duration, Dir * 500.f);
+}
+
+USpell_Pull::USpell_Pull()
+{
+}
+
+void USpell_Pull::ExecuteSpell(ACharacter* Caster)
+{
+	FVector Start, End;
+	if (!GetAim(Caster, Range, Start, End))
+	{
+		return;
+	}
+	UWorld* World = Caster->GetWorld();
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(SoulPull), false, Caster);
+
+	// Сначала ищем врага по линии прицела (широкий луч, чтобы легче попасть).
+	FHitResult PawnHit;
+	if (World->SweepSingleByObjectType(PawnHit, Start, End, FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(45.f), Params))
+	{
+		if (ACharacter* Target = Cast<ACharacter>(PawnHit.GetActor()))
+		{
+			// Стена ближе врага закрывает его.
+			FHitResult Block;
+			const bool bBlocked = World->LineTraceSingleByObjectType(Block, Start, PawnHit.ImpactPoint, FCollisionObjectQueryParams(ECC_WorldStatic), Params);
+			if (!bBlocked)
+			{
+				const FVector ToCaster = Caster->GetActorLocation() - Target->GetActorLocation();
+				const float Dist = ToCaster.Size2D();
+				// Врага подтягивает на расстояние удара.
+				const float Speed = FMath::Min(PullSpeed, Dist * 2.2f);
+				Target->LaunchCharacter(ToCaster.GetSafeNormal2D() * Speed + FVector(0.f, 0.f, 350.f), true, true);
+				if (bDrawDebug)
+				{
+					DrawDebugLine(World, Start, Target->GetActorLocation(), FColor(200, 240, 255), false, 0.5f, 0, 3.f);
+				}
+				return;
+			}
+		}
+	}
+
+	// Иначе — героя к стене или уступу.
+	FHitResult WorldHit;
+	if (World->LineTraceSingleByChannel(WorldHit, Start, End, ECC_Visibility, Params) && WorldHit.Distance > 200.f)
+	{
+		const float Radius = 60.f;
+		FVector Target = WorldHit.ImpactPoint + WorldHit.ImpactNormal * Radius;
+		if (WorldHit.ImpactNormal.Z > 0.7f)
+		{
+			Target.Z += 100.f; // попали в пол или крышу уступа — приземлиться на неё
+		}
+		const float Duration = FVector::Distance(Caster->GetActorLocation(), Target) / TravelSpeed;
+		// В конце небольшой подлёт вверх, чтобы успеть зацепиться за уступ (пробел).
+		StartTravel(Caster, Target, Duration, FVector(0.f, 0.f, 250.f));
+	}
+}
+
+USpell_Flight::USpell_Flight()
+{
+}
+
+void USpell_Flight::ExecuteSpell(ACharacter* Caster)
+{
+	UWorld* World = Caster->GetWorld();
+	UCharacterMovementComponent* Move = Caster->GetCharacterMovement();
+
+	if (!Flyer.IsValid())
+	{
+		SavedMaxFlySpeed = Move->MaxFlySpeed;
+		SavedBrakingFlying = Move->BrakingDecelerationFlying;
+	}
+	Flyer = Caster;
+
+	Move->MaxFlySpeed = FlySpeed;
+	Move->BrakingDecelerationFlying = 1200.f;
+	Move->SetMovementMode(MOVE_Flying);
+	Move->Velocity.Z = LiftSpeed;
+
+	World->GetTimerManager().SetTimer(FlightTimer, FTimerDelegate::CreateUObject(this, &USpell_Flight::EndFlight), FlightTime, false);
+}
+
+void USpell_Flight::EndFlight()
+{
+	ACharacter* Caster = Flyer.Get();
+	Flyer.Reset();
+	if (!Caster)
+	{
+		return;
+	}
+	UCharacterMovementComponent* Move = Caster->GetCharacterMovement();
+	Move->MaxFlySpeed = SavedMaxFlySpeed;
+	Move->BrakingDecelerationFlying = SavedBrakingFlying;
+	if (Move->MovementMode == MOVE_Flying && !IsTraversing(Caster))
+	{
+		Move->SetMovementMode(MOVE_Falling);
+	}
 }

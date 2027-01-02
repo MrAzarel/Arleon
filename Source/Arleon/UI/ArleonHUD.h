@@ -27,6 +27,8 @@ protected:
 	FLinearColor SoulsColor = FLinearColor(0.45f, 0.8f, 1.f);
 
 private:
+	void DrawSpellBook(const class USpellBookComponent* Book, const class UGlyphCastComponent* GlyphCast);
+	void DrawWrapped(const FString& Text, const FLinearColor& Color, float X, float Y, float MaxWidth, class UFont* Font, float Scale);
 	void DrawBar(float X, float Y, float W, float H, float Fraction, const FLinearColor& Color, const FString& Label);
 
 	float DisplayedHealth = -1.f;

@@ -8,17 +8,17 @@
 
 class UGameplayAbility;
 
-/** Шесть рун. Числовое значение совпадает с клавишей 1–6 и с записью в книге заклинаний ("1-2"). */
+/** Шесть рун, по порядку получения в актах. Числовое значение совпадает с клавишей 1–6 и с записью в книге заклинаний ("1-2"). */
 UENUM(BlueprintType)
 enum class EGlyph : uint8
 {
 	None   = 0 UMETA(Hidden),
 	Energy = 1 UMETA(DisplayName = "Энергия"),
 	Force  = 2 UMETA(DisplayName = "Сила"),
-	Fire   = 3 UMETA(DisplayName = "Огонь"),
-	Water  = 4 UMETA(DisplayName = "Вода"),
-	Air    = 5 UMETA(DisplayName = "Воздух"),
-	Earth  = 6 UMETA(DisplayName = "Земля")
+	Air    = 3 UMETA(DisplayName = "Воздух"),  // акт 1
+	Earth  = 4 UMETA(DisplayName = "Земля"),   // акт 1
+	Fire   = 5 UMETA(DisplayName = "Огонь"),   // акт 2
+	Water  = 6 UMETA(DisplayName = "Вода")     // акт 3
 };
 
 /** Фаза начертания. */
@@ -51,6 +51,33 @@ struct FSoulSpellRow : public FTableRowBase
 	/** Цена в душах. 0 — посчитать по длине связки (8 / 20 / 36 / 56). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spell", meta = (ClampMin = "0"))
 	int32 SoulCost = 0;
+
+	/** Описание для книги заклинаний (B). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spell", meta = (MultiLine = "true"))
+	FText Description;
+};
+
+/** Заклинание, как его показывает книга заклинаний. */
+USTRUCT(BlueprintType)
+struct FSoulSpellInfo
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Spell")
+	FName Key;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Spell")
+	FText DisplayName;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Spell")
+	FText Description;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Spell")
+	int32 Cost = 0;
+
+	/** Все руны связки уже открыты. */
+	UPROPERTY(BlueprintReadOnly, Category = "Spell")
+	bool bAvailable = false;
 };
 
 namespace ArleonGlyphs
@@ -97,6 +124,21 @@ namespace ArleonGlyphs
 			}
 		}
 		return Result;
+	}
+
+	/** Название руны для интерфейса. */
+	inline const TCHAR* GlyphName(EGlyph Glyph)
+	{
+		switch (Glyph)
+		{
+		case EGlyph::Energy: return TEXT("Энергия");
+		case EGlyph::Force:  return TEXT("Сила");
+		case EGlyph::Fire:   return TEXT("Огонь");
+		case EGlyph::Water:  return TEXT("Вода");
+		case EGlyph::Air:    return TEXT("Воздух");
+		case EGlyph::Earth:  return TEXT("Земля");
+		default:             return TEXT("?");
+		}
 	}
 
 	/** Сколько рун в ключе "1-1-2". */
