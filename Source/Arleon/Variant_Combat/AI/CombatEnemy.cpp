@@ -3,6 +3,7 @@
 
 
 #include "CombatEnemy.h"
+#include "Souls/SoulActor.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "CombatAIController.h"
@@ -12,6 +13,7 @@
 #include "TimerManager.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Animation/AnimInstance.h"
+#include "Combat/CombatCameraComponent.h"
 
 ACombatEnemy::ACombatEnemy()
 {
@@ -19,6 +21,9 @@ ACombatEnemy::ACombatEnemy()
 
 	// bind the attack montage ended delegate
 	OnAttackMontageEnded.BindUObject(this, &ACombatEnemy::AttackMontageEnded);
+
+	// Arleon: меч или лук
+	EnemyWeapon = CreateDefaultSubobject<UArleonEnemyWeaponComponent>(TEXT("EnemyWeapon"));
 
 	// set the AI Controller class by default
 	AIControllerClass = ACombatAIController::StaticClass();
@@ -150,8 +155,9 @@ void ACombatEnemy::DoAttackTrace(FName DamageSourceBone)
 		// iterate over each object hit
 		for (const FHitResult& CurrentHit : OutHits)
 		{
-			/** does the actor have the player tag? */
-			if (CurrentHit.GetActor()->ActorHasTag(FName("Player")))
+			/** does the actor have the player tag? (Arleon: или это пешка игрока) */
+			const APawn* HitPawn = Cast<APawn>(CurrentHit.GetActor());
+			if (CurrentHit.GetActor()->ActorHasTag(FName("Player")) || (HitPawn && HitPawn->IsPlayerControlled()))
 			{
 				// check if the actor is damageable
 				ICombatDamageable* Damageable = Cast<ICombatDamageable>(CurrentHit.GetActor());
@@ -208,6 +214,9 @@ void ACombatEnemy::ApplyDamage(float Damage, AActor* DamageCauser, const FVector
 	// only process knockback and effects if we received nonzero damage
 	if (ActualDamage > 0.0f)
 	{
+		// Arleon: удар героя по врагу начинает бой (камера отъезжает)
+		UCombatCameraComponent::NotifyCombatFor(DamageCauser);
+
 		// apply the knockback impulse
 		GetCharacterMovement()->AddImpulse(DamageImpulse, true);
 
@@ -225,6 +234,12 @@ void ACombatEnemy::ApplyDamage(float Damage, AActor* DamageCauser, const FVector
 			AnimInstance->Montage_Stop(0.1f, ChargedAttackMontage);
 		}
 
+		// Arleon: прервать удар или выстрел врага
+		if (EnemyWeapon)
+		{
+			EnemyWeapon->NotifyOwnerHit();
+		}
+
 		// pass control to BP to play effects, etc.
 		ReceivedDamage(ActualDamage, DamageLocation, DamageImpulse.GetSafeNormal());
 	}
@@ -232,6 +247,11 @@ void ACombatEnemy::ApplyDamage(float Damage, AActor* DamageCauser, const FVector
 
 void ACombatEnemy::HandleDeath()
 {
+	if (EnemyWeapon)
+	{
+		EnemyWeapon->NotifyOwnerDied();
+	}
+
 	// hide the life bar
 	LifeBar->SetHiddenInGame(true);
 
@@ -243,6 +263,11 @@ void ACombatEnemy::HandleDeath()
 
 	// enable full ragdoll physics
 	GetMesh()->SetSimulatePhysics(true);
+
+	// Arleon: над телом остаётся душа
+	const int32 Souls = bOverrideSoul ? SoulValue : ArleonKarma::DefaultSouls(CreatureKind);
+	const float KarmaCost = bOverrideSoul ? SoulKarmaCost : ArleonKarma::DefaultKarmaCost(CreatureKind);
+	ASoulActor::SpawnSoul(GetWorld(), GetActorLocation(), Souls, KarmaCost, FText::FromString(ArleonKarma::KindName(CreatureKind)));
 
 	// call the died delegate to notify any subscribers
 	OnEnemyDied.Broadcast();
@@ -333,6 +358,16 @@ void ACombatEnemy::BeginPlay()
 
 	// fill the life bar
 	LifeBarWidget->SetLifePercentage(1.0f);
+
+	// Arleon: урон зависит от оружия (компонент уже выбрал его в своём BeginPlay).
+	if (EnemyWeapon && EnemyWeapon->GetWeapon() != EArleonEnemyWeapon::None)
+	{
+		MeleeDamage = EnemyWeapon->GetMeleeDamage();
+		if (ComboAttackMontage && ComboAttackMontage->SlotAnimTracks.Num() > 0)
+		{
+			EnemyWeapon->SetAttackSlot(ComboAttackMontage->SlotAnimTracks[0].SlotName);
+		}
+	}
 }
 
 void ACombatEnemy::EndPlay(EEndPlayReason::Type EndPlayReason)

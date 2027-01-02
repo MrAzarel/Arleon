@@ -16,10 +16,14 @@ public class Arleon : ModuleRules
 			"InputCore",
 			"EnhancedInput",
 			"AIModule",
+			"NavigationSystem",
 			"StateTreeModule",
 			"GameplayStateTreeModule",
 			"UMG",
-			"Slate"
+			"Slate",
+			"GameplayAbilities",
+			"GameplayTags",
+			"GameplayTasks"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] { });
@@ -38,7 +42,13 @@ public class Arleon : ModuleRules
 			"Arleon/Variant_SideScrolling/AI",
 			"Arleon/Variant_SideScrolling/Gameplay",
 			"Arleon/Variant_SideScrolling/Interfaces",
-			"Arleon/Variant_SideScrolling/UI"
+			"Arleon/Variant_SideScrolling/UI",
+			"Arleon/Magic",
+			"Arleon/Movement",
+			"Arleon/Magic/Spells",
+			"Arleon/Magic/Souls",
+			"Arleon/Combat",
+			"Arleon/UI"
 		});
 
 		// Uncomment if you are using Slate UI

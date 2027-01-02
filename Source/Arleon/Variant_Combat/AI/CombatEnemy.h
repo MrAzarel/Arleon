@@ -9,6 +9,8 @@
 #include "CombatDamageable.h"
 #include "Animation/AnimMontage.h"
 #include "Engine/TimerHandle.h"
+#include "Souls/KarmaSubsystem.h"
+#include "Combat/ArleonEnemyWeaponComponent.h"
 #include "CombatEnemy.generated.h"
 
 class UWidgetComponent;
@@ -130,6 +132,28 @@ protected:
 	/** Time to wait before removing this character from the level after it dies */
 	UPROPERTY(EditAnywhere, Category="Death")
 	float DeathRemovalTime = 5.0f;
+
+	/**
+	 * Arleon: кто это по душе. Шаблонные враги — гуманоиды, поэтому по умолчанию Человек:
+	 * 30 душ, забрать −5 кармы, отпустить +5. Мелкий зверь 8 / −2, чудовище 25 / −1.
+	 */
+	UPROPERTY(EditAnywhere, Category="Souls")
+	ESoulCreatureKind CreatureKind = ESoulCreatureKind::Human;
+
+	/** Arleon: оружие врага — меч или лук (по умолчанию случайно: меч 2/3, лук 1/3). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Weapon")
+	TObjectPtr<UArleonEnemyWeaponComponent> EnemyWeapon;
+
+	/** Arleon: задать число душ и карму вручную (боссы, особые враги). */
+	UPROPERTY(EditAnywhere, Category="Souls")
+	bool bOverrideSoul = false;
+
+	UPROPERTY(EditAnywhere, Category="Souls", meta = (EditCondition = "bOverrideSoul"))
+	int32 SoulValue = 30;
+
+	/** Падение кармы при сборе души; отпустить — карма растёт на столько же. */
+	UPROPERTY(EditAnywhere, Category="Souls", meta = (EditCondition = "bOverrideSoul"))
+	float SoulKarmaCost = 5.0f;
 
 	/** Enemy death timer */
 	FTimerHandle DeathTimer;
