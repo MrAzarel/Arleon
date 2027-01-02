@@ -9,6 +9,7 @@
 #include "CombatDamageable.h"
 #include "Animation/AnimMontage.h"
 #include "Engine/TimerHandle.h"
+#include "Souls/KarmaSubsystem.h"
 #include "CombatEnemy.generated.h"
 
 class UWidgetComponent;
@@ -131,13 +132,23 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Death")
 	float DeathRemovalTime = 5.0f;
 
-	/** Arleon: сколько душ остаётся над телом (чудовище 20–35, человек 30). */
+	/**
+	 * Arleon: кто это по душе. Шаблонные враги — гуманоиды, поэтому по умолчанию Человек:
+	 * 30 душ, забрать −5 кармы, отпустить +5. Мелкий зверь 8 / −2, чудовище 25 / −1.
+	 */
 	UPROPERTY(EditAnywhere, Category="Souls")
-	int32 SoulValue = 25;
+	ESoulCreatureKind CreatureKind = ESoulCreatureKind::Human;
 
-	/** Arleon: падение кармы при сборе души (чудовище −1, человек −5). */
+	/** Arleon: задать число душ и карму вручную (боссы, особые враги). */
 	UPROPERTY(EditAnywhere, Category="Souls")
-	float SoulKarmaCost = 1.0f;
+	bool bOverrideSoul = false;
+
+	UPROPERTY(EditAnywhere, Category="Souls", meta = (EditCondition = "bOverrideSoul"))
+	int32 SoulValue = 30;
+
+	/** Падение кармы при сборе души; отпустить — карма растёт на столько же. */
+	UPROPERTY(EditAnywhere, Category="Souls", meta = (EditCondition = "bOverrideSoul"))
+	float SoulKarmaCost = 5.0f;
 
 	/** Enemy death timer */
 	FTimerHandle DeathTimer;

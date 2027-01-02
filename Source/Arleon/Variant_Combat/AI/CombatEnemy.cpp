@@ -246,7 +246,9 @@ void ACombatEnemy::HandleDeath()
 	GetMesh()->SetSimulatePhysics(true);
 
 	// Arleon: над телом остаётся душа
-	ASoulActor::SpawnSoul(GetWorld(), GetActorLocation(), SoulValue, SoulKarmaCost, NSLOCTEXT("Arleon", "MonsterSoul", "Чудовище"));
+	const int32 Souls = bOverrideSoul ? SoulValue : ArleonKarma::DefaultSouls(CreatureKind);
+	const float KarmaCost = bOverrideSoul ? SoulKarmaCost : ArleonKarma::DefaultKarmaCost(CreatureKind);
+	ASoulActor::SpawnSoul(GetWorld(), GetActorLocation(), Souls, KarmaCost, FText::FromString(ArleonKarma::KindName(CreatureKind)));
 
 	// call the died delegate to notify any subscribers
 	OnEnemyDied.Broadcast();
