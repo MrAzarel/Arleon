@@ -9,9 +9,8 @@
 #include "Kismet/GameplayStatics.h"
 #include "DrawDebugHelpers.h"
 #include "CombatDamageable.h"
-#include "Movement/ArleonTraversalComponent.h"
+#include "Movement/SoulAirMotionComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
-#include "TimerManager.h"
 
 USoulSpellAbility::USoulSpellAbility()
 {
@@ -247,13 +246,6 @@ namespace
 		}
 		return Caster->GetActorForwardVector();
 	}
-
-	/** Полёт и перенос героя не должны сбивать паркур, который тоже держит режим Flying. */
-	bool IsCasterTraversing(const ACharacter* Character)
-	{
-		const UArleonTraversalComponent* Traversal = Character ? Character->FindComponentByClass<UArleonTraversalComponent>() : nullptr;
-		return Traversal && Traversal->IsTraversing();
-	}
 }
 
 USpell_Whirlwind::USpell_Whirlwind()
@@ -270,10 +262,19 @@ void USpell_Whirlwind::ExecuteSpell(ACharacter* Caster)
 {
 	Super::ExecuteSpell(Caster);
 
-	const UCharacterMovementComponent* Move = Caster->GetCharacterMovement();
+	UCharacterMovementComponent* Move = Caster->GetCharacterMovement();
 	const float Gravity = Move ? FMath::Abs(Move->GetGravityZ()) : 980.f;
 	const float LaunchSpeed = FMath::Sqrt(2.f * Gravity * LaunchHeight);
-	Caster->LaunchCharacter(FVector(0.f, 0.f, LaunchSpeed), false, true);
+	const USoulAirMotionComponent* Air = Caster->FindComponentByClass<USoulAirMotionComponent>();
+	if (Air && Air->IsFlying())
+	{
+		Move->Velocity.Z = FMath::Max(Move->Velocity.Z, 0.f) + LaunchSpeed * 0.6f; // в Полёте — просто рывок вверх
+	}
+	else
+	{
+		// Работает и в прыжке: вертикальная скорость заменяется.
+		Caster->LaunchCharacter(FVector(0.f, 0.f, LaunchSpeed), false, true);
+	}
 
 	if (bDrawDebug)
 	{
@@ -288,91 +289,16 @@ void USpell_Whirlwind::ExecuteSpell(ACharacter* Caster)
 
 void USoulTravelSpell::StartTravel(ACharacter* Caster, const FVector& Target, float Duration, const FVector& ExitVelocity)
 {
-	UWorld* World = Caster->GetWorld();
-	World->GetTimerManager().ClearTimer(TravelTimer);
-
-	Traveller = Caster;
-	TravelStart = Caster->GetActorLocation();
-	TravelEnd = Target;
-	TravelDuration = FMath::Max(0.05f, Duration);
-	TravelExitVelocity = ExitVelocity;
-	TravelStartTime = World->GetTimeSeconds();
-	TravelHit.Reset();
-
-	UCharacterMovementComponent* Move = Caster->GetCharacterMovement();
-	Move->StopMovementImmediately();
-	Move->SetMovementMode(MOVE_Flying);
-
-	const FVector Flat = FVector(Target.X - TravelStart.X, Target.Y - TravelStart.Y, 0.f);
-	if (!Flat.IsNearlyZero())
+	USoulAirMotionComponent* Air = Caster->FindComponentByClass<USoulAirMotionComponent>();
+	if (!Air)
 	{
-		Caster->SetActorRotation(Flat.Rotation());
+		return;
 	}
-
-	World->GetTimerManager().SetTimer(TravelTimer, FTimerDelegate::CreateUObject(this, &USoulTravelSpell::StepTravel), 1.f / 90.f, true);
-
+	Air->StartTravel(Target, Duration, ExitVelocity);
 	if (bDrawDebug)
 	{
-		DrawDebugLine(World, TravelStart, Target, FColor(200, 240, 255), false, 0.5f, 0, 3.f);
+		DrawDebugLine(Caster->GetWorld(), Caster->GetActorLocation(), Target, FColor(200, 240, 255), false, 0.5f, 0, 3.f);
 	}
-}
-
-void USoulTravelSpell::StepTravel()
-{
-	ACharacter* Caster = Traveller.Get();
-	if (!Caster)
-	{
-		GetWorld()->GetTimerManager().ClearTimer(TravelTimer);
-		return;
-	}
-
-	const float Alpha = FMath::Clamp(static_cast<float>((Caster->GetWorld()->GetTimeSeconds() - TravelStartTime) / TravelDuration), 0.f, 1.f);
-	// Быстрый старт и мягкая остановка.
-	const float Eased = 1.f - FMath::Square(1.f - Alpha);
-	const FVector Desired = FMath::Lerp(TravelStart, TravelEnd, Eased);
-
-	FHitResult Hit;
-	Caster->SetActorLocation(Desired, true, &Hit);
-	Caster->GetCharacterMovement()->Velocity = FVector::ZeroVector;
-
-	if (PassDamage > 0.f)
-	{
-		FCollisionObjectQueryParams Types(ECC_Pawn);
-		FCollisionQueryParams Params(SCENE_QUERY_STAT(SoulTravel), false, Caster);
-		TArray<FOverlapResult> Overlaps;
-		Caster->GetWorld()->OverlapMultiByObjectType(Overlaps, Caster->GetActorLocation(), FQuat::Identity, Types, FCollisionShape::MakeSphere(120.f), Params);
-		const FVector Dir = (TravelEnd - TravelStart).GetSafeNormal2D();
-		for (const FOverlapResult& Overlap : Overlaps)
-		{
-			AActor* Target = Overlap.GetActor();
-			if (Target && !TravelHit.Contains(Target))
-			{
-				TravelHit.Add(Target);
-				DealDamage(Caster, Target, PassDamage, Target->GetActorLocation(), Dir * 600.f + FVector(0.f, 0.f, 250.f));
-			}
-		}
-	}
-
-	if (Hit.bBlockingHit || Alpha >= 1.f)
-	{
-		FinishTravel(Hit.bBlockingHit);
-	}
-}
-
-void USoulTravelSpell::FinishTravel(bool bBlocked)
-{
-	GetWorld()->GetTimerManager().ClearTimer(TravelTimer);
-	ACharacter* Caster = Traveller.Get();
-	if (!Caster || IsCasterTraversing(Caster))
-	{
-		return;
-	}
-	UCharacterMovementComponent* Move = Caster->GetCharacterMovement();
-	if (Move->MovementMode == MOVE_Flying)
-	{
-		Move->SetMovementMode(MOVE_Falling);
-	}
-	Move->Velocity = bBlocked ? FVector(0.f, 0.f, FMath::Max(0.f, TravelExitVelocity.Z)) : TravelExitVelocity;
 }
 
 USpell_AirDash::USpell_AirDash()
@@ -452,37 +378,8 @@ USpell_Flight::USpell_Flight()
 
 void USpell_Flight::ExecuteSpell(ACharacter* Caster)
 {
-	UWorld* World = Caster->GetWorld();
-	UCharacterMovementComponent* Move = Caster->GetCharacterMovement();
-
-	if (!Flyer.IsValid())
+	if (USoulAirMotionComponent* Air = Caster->FindComponentByClass<USoulAirMotionComponent>())
 	{
-		SavedMaxFlySpeed = Move->MaxFlySpeed;
-		SavedBrakingFlying = Move->BrakingDecelerationFlying;
-	}
-	Flyer = Caster;
-
-	Move->MaxFlySpeed = FlySpeed;
-	Move->BrakingDecelerationFlying = 1200.f;
-	Move->SetMovementMode(MOVE_Flying);
-	Move->Velocity.Z = LiftSpeed;
-
-	World->GetTimerManager().SetTimer(FlightTimer, FTimerDelegate::CreateUObject(this, &USpell_Flight::EndFlight), FlightTime, false);
-}
-
-void USpell_Flight::EndFlight()
-{
-	ACharacter* Caster = Flyer.Get();
-	Flyer.Reset();
-	if (!Caster)
-	{
-		return;
-	}
-	UCharacterMovementComponent* Move = Caster->GetCharacterMovement();
-	Move->MaxFlySpeed = SavedMaxFlySpeed;
-	Move->BrakingDecelerationFlying = SavedBrakingFlying;
-	if (Move->MovementMode == MOVE_Flying && !IsCasterTraversing(Caster))
-	{
-		Move->SetMovementMode(MOVE_Falling);
+		Air->StartFlight(FlightTime, FlySpeed, LiftSpeed);
 	}
 }

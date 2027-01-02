@@ -22,6 +22,7 @@
 #include "Combat/ArleonMeleeComponent.h"
 #include "Movement/ArleonTraversalComponent.h"
 #include "Magic/SpellBookComponent.h"
+#include "Movement/SoulAirMotionComponent.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "Animation/AnimInstance.h"
@@ -90,6 +91,7 @@ AArleonCharacter::AArleonCharacter()
 	Melee = CreateDefaultSubobject<UArleonMeleeComponent>(TEXT("Melee"));
 	Traversal = CreateDefaultSubobject<UArleonTraversalComponent>(TEXT("Traversal"));
 	SpellBook = CreateDefaultSubobject<USpellBookComponent>(TEXT("SpellBook"));
+	AirMotion = CreateDefaultSubobject<USoulAirMotionComponent>(TEXT("AirMotion"));
 
 	// Перекат из бесплатного набора Quaternius (CC0), перенесён на Manny. Назад — процедурный кувырок.
 	DodgeAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(TEXT("/Game/Animations/Arleon/A_Roll_Fwd.A_Roll_Fwd")));
@@ -292,6 +294,7 @@ void AArleonCharacter::HandleDeath()
 	bIsDead = true;
 	UE_LOG(LogArleon, Log, TEXT("Герой погиб"));
 	Traversal->CancelTraversal();
+	AirMotion->StopAll();
 	Melee->StopBlock();
 	SpellBook->Close();
 
@@ -348,6 +351,7 @@ void AArleonCharacter::GoToRoom(int32 Index)
 		return;
 	}
 	Traversal->CancelTraversal();
+	AirMotion->StopAll();
 	GetCharacterMovement()->StopMovementImmediately();
 	TeleportTo(Target->GetActorLocation() + FVector(0.f, 0.f, 10.f), Target->GetActorRotation());
 	if (AController* PC = GetController())

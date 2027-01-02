@@ -102,7 +102,7 @@ protected:
 
 	/** Длительность движений, с. */
 	UPROPERTY(EditAnywhere, Category = "Traversal|Parkour")
-	float VaultTime = 0.55f;
+	float VaultTime = 0.36f;
 
 	UPROPERTY(EditAnywhere, Category = "Traversal|Parkour")
 	float ClimbOverTime = 0.95f;
@@ -133,6 +133,13 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Traversal|Animation")
 	TSoftObjectPtr<UAnimSequenceBase> SprintAnimation;
 
+	/**
+	 * Паркур только по неподвижным объектам. Выключено — можно лезть и на Movable-объекты
+	 * (физические предметы, которые катаются и падают, не годятся в любом случае).
+	 */
+	UPROPERTY(EditAnywhere, Category = "Traversal|Parkour")
+	bool bStaticObstaclesOnly = true;
+
 	UPROPERTY(EditAnywhere, Category = "Traversal|Debug")
 	bool bDrawDebug = false;
 
@@ -153,6 +160,7 @@ private:
 	};
 
 	bool ProbeObstacle(const FVector& Dir, float Reach, FObstacle& Out) const;
+	bool IsSolidObstacle(const FHitResult& Hit) const;
 	bool IsCapsuleFree(const FVector& Center, float HalfHeight) const;
 	void StartTraversal(EArleonTraversal Type, const FObstacle& Obstacle, const TArray<FVector>& Points, const TArray<float>& Times, const FVector& ExitVelocity);
 	void FinishTraversal();

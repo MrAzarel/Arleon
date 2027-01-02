@@ -35,23 +35,24 @@ protected:
 	virtual void BeginPlay() override;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
-	UPROPERTY(VisibleAnywhere, Category = "Flask")
+	UPROPERTY(Transient)
 	TObjectPtr<UStaticMeshComponent> Body;
 
-	UPROPERTY(VisibleAnywhere, Category = "Flask")
+	UPROPERTY(Transient)
 	TObjectPtr<UStaticMeshComponent> Souls;
 
-	UPROPERTY(VisibleAnywhere, Category = "Flask")
+	UPROPERTY(Transient)
 	TObjectPtr<UStaticMeshComponent> Neck;
 
-	UPROPERTY(VisibleAnywhere, Category = "Flask")
+	UPROPERTY(Transient)
 	TObjectPtr<UStaticMeshComponent> Cork;
 
-	UPROPERTY(VisibleAnywhere, Category = "Flask")
+	UPROPERTY(Transient)
 	TObjectPtr<UPointLightComponent> Glow;
 
 private:
 	float GetFill() const;
+	void BuildParts();
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> SoulMaterial;

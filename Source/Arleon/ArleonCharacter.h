@@ -22,6 +22,7 @@ class USoulFlaskComponent;
 class UArleonMeleeComponent;
 class UArleonTraversalComponent;
 class USpellBookComponent;
+class USoulAirMotionComponent;
 class UInputMappingContext;
 class UAnimSequenceBase;
 struct FInputActionValue;
@@ -80,6 +81,10 @@ class AArleonCharacter : public ACharacter, public IAbilitySystemInterface, publ
 	/** Книга заклинаний (B) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<USpellBookComponent> SpellBook;
+
+	/** Рывок, Притяжение и Полёт */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<USoulAirMotionComponent> AirMotion;
 	
 protected:
 

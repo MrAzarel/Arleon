@@ -155,7 +155,7 @@ protected:
 
 /**
  * База для заклинаний, которые быстро переносят героя по прямой (Рывок, Притяжение к стене).
- * Движение идёт по таймеру со sweep, поэтому герой останавливается о стену.
+ * Само движение ведёт USoulAirMotionComponent на герое: стена останавливает перенос.
  */
 UCLASS(Abstract)
 class USoulTravelSpell : public USoulSpellAbility
@@ -164,23 +164,6 @@ class USoulTravelSpell : public USoulSpellAbility
 
 protected:
 	void StartTravel(ACharacter* Caster, const FVector& Target, float Duration, const FVector& ExitVelocity);
-
-	/** Ранит и отталкивает врагов, через которых пролетает герой (0 — не трогать). */
-	UPROPERTY(EditDefaultsOnly, Category = "Spell")
-	float PassDamage = 0.f;
-
-private:
-	void StepTravel();
-	void FinishTravel(bool bBlocked);
-
-	TWeakObjectPtr<ACharacter> Traveller;
-	FVector TravelStart = FVector::ZeroVector;
-	FVector TravelEnd = FVector::ZeroVector;
-	FVector TravelExitVelocity = FVector::ZeroVector;
-	float TravelDuration = 0.f;
-	double TravelStartTime = 0.0;
-	FTimerHandle TravelTimer;
-	TSet<TWeakObjectPtr<AActor>> TravelHit;
 };
 
 /** 3 → 1 — Рывок: бросок на 8 м по направлению камеры. */
@@ -222,7 +205,7 @@ protected:
 	float TravelSpeed = 2200.f;
 };
 
-/** 3 → 3 → 2 — Полёт: 3 с парения, управление как при ходьбе. */
+/** 3 → 3 → 2 — Полёт: около 2 с парения, управление как при ходьбе. Повторный каст добавляет время. */
 UCLASS()
 class USpell_Flight : public USoulSpellAbility
 {
@@ -233,7 +216,7 @@ protected:
 	virtual void ExecuteSpell(ACharacter* Caster) override;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Spell")
-	float FlightTime = 3.f;
+	float FlightTime = 2.f;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Spell")
 	float FlySpeed = 650.f;
@@ -241,12 +224,4 @@ protected:
 	/** Начальный подъём, см/с. */
 	UPROPERTY(EditDefaultsOnly, Category = "Spell")
 	float LiftSpeed = 350.f;
-
-private:
-	void EndFlight();
-
-	TWeakObjectPtr<ACharacter> Flyer;
-	FTimerHandle FlightTimer;
-	float SavedMaxFlySpeed = 0.f;
-	float SavedBrakingFlying = 0.f;
 };

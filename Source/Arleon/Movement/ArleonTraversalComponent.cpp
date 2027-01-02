@@ -10,6 +10,7 @@
 #include "Animation/AnimMontage.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/PrimitiveComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/LocalPlayer.h"
@@ -149,6 +150,25 @@ void UArleonTraversalComponent::UpdateSprint(float DeltaTime)
 // ---------------------------------------------------------------------------
 // Поиск препятствия
 
+bool UArleonTraversalComponent::IsSolidObstacle(const FHitResult& Hit) const
+{
+	const UPrimitiveComponent* Component = Hit.GetComponent();
+	if (!Component || Cast<APawn>(Hit.GetActor()))
+	{
+		return false;
+	}
+	// То, что может свободно двигаться (физика, подвижные предметы), для паркура не годится.
+	if (Component->IsSimulatingPhysics() || Component->GetAttachmentRoot()->IsSimulatingPhysics())
+	{
+		return false;
+	}
+	if (bStaticObstaclesOnly && Component->Mobility == EComponentMobility::Movable)
+	{
+		return false;
+	}
+	return true;
+}
+
 bool UArleonTraversalComponent::IsCapsuleFree(const FVector& Center, float HalfHeight) const
 {
 	const ACharacter* Character = GetCharacter();
@@ -184,7 +204,7 @@ bool UArleonTraversalComponent::ProbeObstacle(const FVector& Dir, float Reach, F
 		const FVector Start = Feet + FVector(0.f, 0.f, H);
 		const FVector End = Start + Dir * (Radius + Reach);
 		if (World->SweepSingleByChannel(Hit, Start, End, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(8.f), Params)
-			&& FMath::Abs(Hit.ImpactNormal.Z) < 0.4f && !Cast<APawn>(Hit.GetActor()))
+			&& FMath::Abs(Hit.ImpactNormal.Z) < 0.4f && IsSolidObstacle(Hit))
 		{
 			if (!bFound || Hit.Distance < Wall.Distance)
 			{
@@ -211,7 +231,7 @@ bool UArleonTraversalComponent::ProbeObstacle(const FVector& Dir, float Reach, F
 	FHitResult Top;
 	const FVector TopStart = TopProbe + FVector(0.f, 0.f, MaxLedgeHeight + 30.f);
 	if (!World->SweepSingleByChannel(Top, TopStart, TopProbe + FVector(0.f, 0.f, 5.f), FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(6.f), Params)
-		|| Top.bStartPenetrating || Top.ImpactNormal.Z < 0.7f)
+		|| Top.bStartPenetrating || Top.ImpactNormal.Z < 0.7f || !IsSolidObstacle(Top))
 	{
 		return false; // слишком высоко или верх кривой
 	}
@@ -362,13 +382,13 @@ bool UArleonTraversalComponent::TryTraverse()
 	// --- На бегу: перепрыгнуть ---
 	if (bRunning && bLow && bThin && Ob.bLandFree && Ob.bOverFree)
 	{
-		const float Speed = FMath::Max(Velocity2D.Size(), 400.f);
+		const float Speed = FMath::Max(Velocity2D.Size(), 700.f);
 		if (Approach > 20.f)
 		{
 			AddPoint(AtWall - Ob.FaceDir * 25.f + FVector(0.f, 0.f, 10.f), Approach / Speed);
 		}
-		AddPoint(FVector(MidOver.X, MidOver.Y, Ob.TopZ + HalfHeight * 0.55f), VaultTime * 0.5f);
-		AddPoint(Ob.LandLocation, VaultTime * 0.5f);
+		AddPoint(FVector(MidOver.X, MidOver.Y, Ob.TopZ + HalfHeight * 0.55f), VaultTime * 0.45f);
+		AddPoint(Ob.LandLocation, VaultTime * 0.55f);
 		StartTraversal(EArleonTraversal::Vault, Ob, Points, Times, Ob.FaceDir * Speed * 0.85f);
 		return true;
 	}

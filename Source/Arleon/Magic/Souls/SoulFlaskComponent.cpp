@@ -11,63 +11,45 @@
 #include "GameFramework/Character.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
-#include "UObject/ConstructorHelpers.h"
 
 USoulFlaskComponent::USoulFlaskComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.bStartWithTickEnabled = true;
 
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereMesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+}
 
-	auto Setup = [](UStaticMeshComponent* Part)
+// Части фляги создаются в BeginPlay, а не в конструкторе: подобъекты внутри компонента
+// в Blueprint-персонаже цепляются к шаблону (ошибка «Template Mismatch during attachment»).
+void USoulFlaskComponent::BuildParts()
+{
+	AActor* Owner = GetOwner();
+	UStaticMesh* SphereMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	UStaticMesh* CylinderMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+
+	auto MakePart = [this, Owner](const TCHAR* Name, UStaticMesh* Mesh, const FVector& Location, const FVector& Scale)
 	{
+		UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(Owner, Name);
+		Part->SetStaticMesh(Mesh);
 		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Part->SetCastShadow(false);
 		Part->SetGenerateOverlapEvents(false);
+		Part->SetupAttachment(this);
+		Part->RegisterComponent();
+		Part->SetRelativeLocation(Location);
+		Part->SetRelativeScale3D(Scale);
+		return Part;
 	};
 
 	// Колба — сам светящийся шар душ (Souls), вокруг него тёмный обод-оплётка.
-	Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FlaskBand"));
-	Body->SetupAttachment(this);
-	Body->SetRelativeScale3D(FVector(0.125f, 0.09f, 0.015f));
-	if (CylinderMesh.Succeeded())
-	{
-		Body->SetStaticMesh(CylinderMesh.Object);
-	}
-	Setup(Body);
+	Body = MakePart(TEXT("FlaskBand"), CylinderMesh, FVector::ZeroVector, FVector(0.125f, 0.09f, 0.015f));
+	Souls = MakePart(TEXT("FlaskSouls"), SphereMesh, FVector::ZeroVector, FVector(0.1f));
+	Neck = MakePart(TEXT("FlaskNeck"), CylinderMesh, FVector(0.f, 0.f, 8.f), FVector(0.04f, 0.04f, 0.05f));
+	Cork = MakePart(TEXT("FlaskCork"), CylinderMesh, FVector(0.f, 0.f, 11.5f), FVector(0.045f, 0.045f, 0.03f));
 
-	Souls = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FlaskSouls"));
-	Souls->SetupAttachment(this);
-	if (SphereMesh.Succeeded())
-	{
-		Souls->SetStaticMesh(SphereMesh.Object);
-	}
-	Setup(Souls);
-
-	Neck = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FlaskNeck"));
-	Neck->SetupAttachment(this);
-	Neck->SetRelativeLocation(FVector(0.f, 0.f, 8.f));
-	Neck->SetRelativeScale3D(FVector(0.04f, 0.04f, 0.05f));
-	if (CylinderMesh.Succeeded())
-	{
-		Neck->SetStaticMesh(CylinderMesh.Object);
-	}
-	Setup(Neck);
-
-	Cork = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FlaskCork"));
-	Cork->SetupAttachment(this);
-	Cork->SetRelativeLocation(FVector(0.f, 0.f, 11.5f));
-	Cork->SetRelativeScale3D(FVector(0.045f, 0.045f, 0.03f));
-	if (CylinderMesh.Succeeded())
-	{
-		Cork->SetStaticMesh(CylinderMesh.Object);
-	}
-	Setup(Cork);
-
-	Glow = CreateDefaultSubobject<UPointLightComponent>(TEXT("FlaskGlow"));
+	Glow = NewObject<UPointLightComponent>(Owner, TEXT("FlaskGlow"));
 	Glow->SetupAttachment(this);
+	Glow->RegisterComponent();
 	Glow->SetAttenuationRadius(120.f);
 	Glow->SetCastShadows(false);
 	Glow->SetIntensity(0.f);
@@ -76,6 +58,8 @@ USoulFlaskComponent::USoulFlaskComponent()
 void USoulFlaskComponent::BeginPlay()
 {
 	Super::BeginPlay();
+
+	BuildParts();
 
 	// Крепим к поясу персонажа.
 	if (const ACharacter* Character = Cast<ACharacter>(GetOwner()))
@@ -124,6 +108,10 @@ float USoulFlaskComponent::GetFill() const
 void USoulFlaskComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	if (!Souls || !Glow)
+	{
+		return;
+	}
 	Time += DeltaTime;
 
 	// Плавно подтягиваем уровень к реальному запасу душ.
