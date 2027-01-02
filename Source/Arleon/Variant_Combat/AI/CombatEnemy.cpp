@@ -154,8 +154,9 @@ void ACombatEnemy::DoAttackTrace(FName DamageSourceBone)
 		// iterate over each object hit
 		for (const FHitResult& CurrentHit : OutHits)
 		{
-			/** does the actor have the player tag? */
-			if (CurrentHit.GetActor()->ActorHasTag(FName("Player")))
+			/** does the actor have the player tag? (Arleon: или это пешка игрока) */
+			const APawn* HitPawn = Cast<APawn>(CurrentHit.GetActor());
+			if (CurrentHit.GetActor()->ActorHasTag(FName("Player")) || (HitPawn && HitPawn->IsPlayerControlled()))
 			{
 				// check if the actor is damageable
 				ICombatDamageable* Damageable = Cast<ICombatDamageable>(CurrentHit.GetActor());
@@ -227,6 +228,12 @@ void ACombatEnemy::ApplyDamage(float Damage, AActor* DamageCauser, const FVector
 		{
 			AnimInstance->Montage_Stop(0.1f, ComboAttackMontage);
 			AnimInstance->Montage_Stop(0.1f, ChargedAttackMontage);
+		}
+
+		// Arleon: прервать удар или выстрел врага
+		if (EnemyWeapon)
+		{
+			EnemyWeapon->NotifyOwnerHit();
 		}
 
 		// pass control to BP to play effects, etc.
@@ -352,6 +359,10 @@ void ACombatEnemy::BeginPlay()
 	if (EnemyWeapon && EnemyWeapon->GetWeapon() != EArleonEnemyWeapon::None)
 	{
 		MeleeDamage = EnemyWeapon->GetMeleeDamage();
+		if (ComboAttackMontage && ComboAttackMontage->SlotAnimTracks.Num() > 0)
+		{
+			EnemyWeapon->SetAttackSlot(ComboAttackMontage->SlotAnimTracks[0].SlotName);
+		}
 	}
 }
 

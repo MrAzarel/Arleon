@@ -13,11 +13,30 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "AIController.h"
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
+#include "Animation/AnimSequenceBase.h"
+#include "CombatDamageable.h"
+#include "Components/StateTreeAIComponent.h"
+#include "NavigationSystem.h"
+#include "Misc/PackageName.h"
 
 UArleonEnemyWeaponComponent::UArleonEnemyWeaponComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.bStartWithTickEnabled = true;
+
+	for (const TCHAR* Name : { TEXT("A_Axe_Attack_01"), TEXT("A_Axe_Attack_02"), TEXT("A_Axe_Attack_03") })
+	{
+		SwordAnimations.Add(TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(FString::Printf(TEXT("/Game/Animations/Arleon/%s.%s"), Name, Name))));
+	}
+}
+
+AAIController* UArleonEnemyWeaponComponent::GetAI() const
+{
+	const ACharacter* Character = GetCharacter();
+	return Character ? Cast<AAIController>(Character->GetController()) : nullptr;
 }
 
 ACharacter* UArleonEnemyWeaponComponent::GetCharacter() const
@@ -50,16 +69,7 @@ void UArleonEnemyWeaponComponent::BeginPlay()
 	switch (ResolvedWeapon)
 	{
 	case EArleonEnemyWeapon::Sword: BuildSword(); break;
-	case EArleonEnemyWeapon::Bow:
-		BuildBow();
-		if (bArcherHoldsPosition)
-		{
-			if (ACharacter* Character = GetCharacter())
-			{
-				Character->GetCharacterMovement()->MaxWalkSpeed = 0.f;
-			}
-		}
-		break;
+	case EArleonEnemyWeapon::Bow: BuildBow(); break;
 	default: break;
 	}
 	ShotCooldown = FMath::FRandRange(0.8f, ShotInterval);
@@ -142,9 +152,246 @@ void UArleonEnemyWeaponComponent::BuildBow()
 void UArleonEnemyWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
-	if (!bDead && ResolvedWeapon == EArleonEnemyWeapon::Bow)
+	if (bDead || ResolvedWeapon == EArleonEnemyWeapon::None)
+	{
+		return;
+	}
+	if (bUseArleonAI)
+	{
+		UpdateAI(DeltaTime);
+	}
+	else if (ResolvedWeapon == EArleonEnemyWeapon::Bow)
 	{
 		UpdateBow(DeltaTime);
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Поведение
+
+void UArleonEnemyWeaponComponent::StopTemplateAI()
+{
+	AAIController* AI = GetAI();
+	if (!AI)
+	{
+		return;
+	}
+	// StateTree шаблона стартует при захвате пешки — останавливаем, как только он запустился.
+	if (UStateTreeAIComponent* StateTree = AI->FindComponentByClass<UStateTreeAIComponent>())
+	{
+		if (StateTree->GetStateTreeRunStatus() == EStateTreeRunStatus::Running)
+		{
+			StateTree->StopLogic(TEXT("Arleon enemy AI"));
+			AI->StopMovement();
+			bTemplateAIStopped = true;
+		}
+	}
+	else
+	{
+		bTemplateAIStopped = true;
+	}
+}
+
+void UArleonEnemyWeaponComponent::FaceTarget(const APawn* Target, float DeltaTime, float Speed)
+{
+	ACharacter* Character = GetCharacter();
+	const FVector To = Target->GetActorLocation() - Character->GetActorLocation();
+	const FRotator Want(0.f, To.Rotation().Yaw, 0.f);
+	Character->SetActorRotation(FMath::RInterpTo(Character->GetActorRotation(), Want, DeltaTime, Speed));
+}
+
+void UArleonEnemyWeaponComponent::UpdateAI(float DeltaTime)
+{
+	ACharacter* Character = GetCharacter();
+	APawn* Target = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (!Character || Character->GetMesh()->IsSimulatingPhysics())
+	{
+		return;
+	}
+	if (!bTemplateAIStopped)
+	{
+		StopTemplateAI();
+	}
+	AAIController* AI = GetAI();
+	if (!Target || !AI)
+	{
+		return;
+	}
+
+	if (StunRemaining > 0.f)
+	{
+		StunRemaining -= DeltaTime;
+		return;
+	}
+
+	const float Dist = FVector::Dist(Character->GetActorLocation(), Target->GetActorLocation());
+	if (Dist > SightRange && AttackElapsed < 0.f && AimRemaining <= 0.f)
+	{
+		return; // героя не видно — стоим
+	}
+
+	if (ResolvedWeapon == EArleonEnemyWeapon::Sword || Dist <= SwordReach)
+	{
+		// Лучник вплотную тоже бьёт (луком, слабее), а чуть дальше — отходит и стреляет.
+		UpdateSword(DeltaTime, Target, Dist);
+	}
+	else
+	{
+		UpdateArcherMovement(DeltaTime, Target, Dist);
+		UpdateBow(DeltaTime);
+	}
+}
+
+void UArleonEnemyWeaponComponent::UpdateSword(float DeltaTime, APawn* Target, float Dist)
+{
+	ACharacter* Character = GetCharacter();
+	AAIController* AI = GetAI();
+	UAnimInstance* AnimInstance = Character->GetMesh()->GetAnimInstance();
+
+	// Идёт удар.
+	if (AttackElapsed >= 0.f)
+	{
+		// Удар сбили (парирование, попадание) — монтаж остановлен.
+		UAnimMontage* Montage = AttackMontage.Get();
+		if (Montage && AnimInstance && !AnimInstance->Montage_IsPlaying(Montage) && !bSwordHitDone)
+		{
+			AttackElapsed = -1.f;
+			AttackPause = FMath::FRandRange(AttackPauseMin, AttackPauseMax);
+			return;
+		}
+
+		AttackElapsed += DeltaTime;
+		if (!bSwordHitDone)
+		{
+			FaceTarget(Target, DeltaTime, 8.f);
+		}
+		if (!bSwordHitDone && AttackElapsed >= SwordAttackTime * SwordHitMoment)
+		{
+			bSwordHitDone = true;
+			SwordHit(Target);
+		}
+		if (AttackElapsed >= SwordAttackTime)
+		{
+			AttackElapsed = -1.f;
+			AttackPause = FMath::FRandRange(AttackPauseMin, AttackPauseMax);
+		}
+		return;
+	}
+
+	AttackPause -= DeltaTime;
+
+	if (Dist <= SwordReach)
+	{
+		// Рядом: стоим лицом к герою и бьём, как только прошла пауза.
+		AI->StopMovement();
+		FaceTarget(Target, DeltaTime, 10.f);
+		if (AttackPause <= 0.f)
+		{
+			AttackElapsed = 0.f;
+			bSwordHitDone = false;
+			AttackMontage.Reset();
+			if (AnimInstance && SwordAnimations.Num() > 0)
+			{
+				const TSoftObjectPtr<UAnimSequenceBase>& Soft = SwordAnimations[SwordComboIndex % SwordAnimations.Num()];
+				if (!Soft.IsNull() && FPackageName::DoesPackageExist(Soft.ToSoftObjectPath().GetLongPackageName()))
+				{
+					if (UAnimSequenceBase* Anim = Soft.LoadSynchronous())
+					{
+						const float Rate = FMath::Clamp(Anim->GetPlayLength() / SwordAttackTime, 0.5f, 3.f);
+						AttackMontage = AnimInstance->PlaySlotAnimationAsDynamicMontage(Anim, AttackSlot, 0.1f, 0.2f, Rate);
+					}
+				}
+			}
+			++SwordComboIndex;
+		}
+		return;
+	}
+
+	// Далеко: идём прямо к герою, без кружения.
+	Character->GetCharacterMovement()->MaxWalkSpeed = SwordChaseSpeed;
+	RepathTimer -= DeltaTime;
+	if (RepathTimer <= 0.f)
+	{
+		RepathTimer = 0.4f;
+		AI->MoveToActor(Target, SwordReach * 0.6f, true, true, false);
+	}
+}
+
+void UArleonEnemyWeaponComponent::SwordHit(APawn* Target)
+{
+	ACharacter* Character = GetCharacter();
+	const FVector To = Target->GetActorLocation() - Character->GetActorLocation();
+	// Попадает, если герой всё ещё рядом и перед врагом.
+	if (To.Size() > SwordReach + 40.f || FVector::DotProduct(Character->GetActorForwardVector(), To.GetSafeNormal2D()) < 0.4f)
+	{
+		return;
+	}
+	if (ICombatDamageable* Damageable = Cast<ICombatDamageable>(Target))
+	{
+		const FVector Impulse = To.GetSafeNormal2D() * 250.f + FVector(0.f, 0.f, 150.f);
+		Damageable->ApplyDamage(GetMeleeDamage(), Character, Target->GetActorLocation(), Impulse);
+	}
+}
+
+void UArleonEnemyWeaponComponent::UpdateArcherMovement(float DeltaTime, APawn* Target, float Dist)
+{
+	ACharacter* Character = GetCharacter();
+	AAIController* AI = GetAI();
+	Character->GetCharacterMovement()->MaxWalkSpeed = ArcherMoveSpeed;
+
+	// Пока целится — стоит.
+	if (AimRemaining > 0.f)
+	{
+		AI->StopMovement();
+		return;
+	}
+
+	RepathTimer -= DeltaTime;
+	if (RepathTimer > 0.f)
+	{
+		return;
+	}
+	RepathTimer = 0.6f;
+
+	const FVector Loc = Character->GetActorLocation();
+	const FVector Away = (Loc - Target->GetActorLocation()).GetSafeNormal2D();
+	if (Dist < ArcherMinDistance)
+	{
+		// Отступаем от героя, немного в сторону, чтобы не упираться в стену.
+		const float Side = (GetTypeHash(GetOwner()->GetName()) % 2) ? 1.f : -1.f;
+		const FVector Dir = (Away + FVector::CrossProduct(FVector::UpVector, Away) * 0.5f * Side).GetSafeNormal();
+		FVector Goal = Loc + Dir * 600.f;
+		if (const UNavigationSystemV1* Nav = UNavigationSystemV1::GetCurrent<UNavigationSystemV1>(GetWorld()))
+		{
+			FNavLocation Projected;
+			if (Nav->ProjectPointToNavigation(Goal, Projected, FVector(300.f, 300.f, 300.f)))
+			{
+				Goal = Projected.Location;
+			}
+		}
+		AI->MoveToLocation(Goal, 50.f, true, true, false, false);
+	}
+	else if (Dist > ArcherMaxDistance || !HasLineOfSight(Target, Loc + FVector(0.f, 0.f, 60.f)))
+	{
+		// Далеко или не видно — подходим, пока не окажемся на нужной дистанции.
+		AI->MoveToActor(Target, (ArcherMinDistance + ArcherMaxDistance) * 0.5f, true, true, false);
+	}
+	else
+	{
+		AI->StopMovement();
+	}
+}
+
+void UArleonEnemyWeaponComponent::NotifyOwnerHit()
+{
+	StunRemaining = HitStunTime;
+	AttackElapsed = -1.f;
+	AimRemaining = -1.f;
+	ShotCooldown = FMath::Max(ShotCooldown, 0.8f);
+	AttackPause = FMath::Max(AttackPause, 0.4f);
+	if (AAIController* AI = GetAI())
+	{
+		AI->StopMovement();
 	}
 }
 
@@ -169,11 +416,10 @@ void UArleonEnemyWeaponComponent::UpdateBow(float DeltaTime)
 	const float Dist = ToTarget.Size();
 	const bool bInRange = Dist <= BowRange && Dist >= BowMinRange;
 
-	// Поворачиваемся к герою, когда он в зоне выстрела.
-	if (bInRange)
+	// Поворачиваемся к герою, когда он в зоне выстрела и лучник не бежит.
+	if (bInRange && (AimRemaining > 0.f || Character->GetVelocity().Size2D() < 50.f))
 	{
-		const FRotator Want(0.f, ToTarget.Rotation().Yaw, 0.f);
-		Character->SetActorRotation(FMath::RInterpTo(Character->GetActorRotation(), Want, DeltaTime, 6.f));
+		FaceTarget(Target, DeltaTime, 6.f);
 	}
 
 	// Тетива натягивается, пока лучник целится.
@@ -234,7 +480,8 @@ void UArleonEnemyWeaponComponent::Shoot(const APawn* Target)
 
 void UArleonEnemyWeaponComponent::NotifyOwnerDied()
 {
-	// Оружие остаётся в руке у тела, лучник просто перестаёт стрелять.
+	// Оружие остаётся в руке у тела, враг просто перестаёт действовать.
 	bDead = true;
 	AimRemaining = -1.f;
+	AttackElapsed = -1.f;
 }

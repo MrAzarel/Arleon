@@ -37,6 +37,9 @@ AArleonCharacter::AArleonCharacter()
 {
 	// Set size for collision capsule
 	GetCapsuleComponent()->InitCapsuleSize(42.f, 96.0f);
+
+	// Шаблон боя ищет игрока по тегу Player (удары врагов, EQS).
+	Tags.AddUnique(FName(TEXT("Player")));
 		
 	// Don't rotate when the controller rotates. Let that just affect the camera.
 	bUseControllerRotationPitch = false;

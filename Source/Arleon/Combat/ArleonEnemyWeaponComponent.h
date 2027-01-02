@@ -1,6 +1,6 @@
-// Arleon — оружие врагов: меч (ближний бой) или лук (стреляет издалека).
-// Модели собраны из простых фигур, как топор героя. Лучник стоит на месте и стреляет,
-// а вблизи отбивается обычными ударами врага из шаблона.
+// Arleon — оружие и поведение врагов: мечник (ближний бой) или лучник (держит дистанцию и стреляет).
+// Модели собраны из простых фигур, как топор героя. Поведение ведётся отсюда, а StateTree
+// шаблона (кружит, почти не бьёт) для таких врагов останавливается.
 
 #pragma once
 
@@ -38,8 +38,14 @@ public:
 	/** Урон удара в ближнем бою с этим оружием (подставляется в MeleeDamage врага). */
 	float GetMeleeDamage() const;
 
-	/** Враг умер: перестать стрелять. */
+	/** Враг умер: перестать стрелять и атаковать. */
 	void NotifyOwnerDied();
+
+	/** По врагу попали: прервать удар или выстрел, короткое оглушение. */
+	void NotifyOwnerHit();
+
+	/** Слот анимаций врага (берётся из монтажа атак шаблона). */
+	void SetAttackSlot(FName Slot) { AttackSlot = Slot; }
 
 	/** Выбор оружия. Случайный выбор зависит от имени врага, поэтому не меняется между запусками. */
 	UPROPERTY(EditAnywhere, Category = "Enemy Weapon")
@@ -75,9 +81,54 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Enemy Weapon|Bow")
 	float AimTime = 0.7f;
 
-	/** Лучник стоит на месте (не бежит за героем). */
+	/** Лучник держится на таком расстоянии от героя, см: ближе — отходит, дальше — подходит. */
 	UPROPERTY(EditAnywhere, Category = "Enemy Weapon|Bow")
-	bool bArcherHoldsPosition = true;
+	float ArcherMinDistance = 800.f;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy Weapon|Bow")
+	float ArcherMaxDistance = 1800.f;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy Weapon|Bow")
+	float ArcherMoveSpeed = 380.f;
+
+	// ---- Поведение ----
+
+	/** Вести поведение отсюда и остановить StateTree шаблона. */
+	UPROPERTY(EditAnywhere, Category = "Enemy Weapon|AI")
+	bool bUseArleonAI = true;
+
+	/** Дальше этого герой не замечается, см. */
+	UPROPERTY(EditAnywhere, Category = "Enemy Weapon|AI")
+	float SightRange = 3000.f;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy Weapon|Sword")
+	float SwordChaseSpeed = 450.f;
+
+	/** С какого расстояния мечник бьёт, см (от центра до центра). */
+	UPROPERTY(EditAnywhere, Category = "Enemy Weapon|Sword")
+	float SwordReach = 190.f;
+
+	/** Длительность удара мечом и момент попадания (доля). */
+	UPROPERTY(EditAnywhere, Category = "Enemy Weapon|Sword")
+	float SwordAttackTime = 0.95f;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy Weapon|Sword", meta = (ClampMin = "0", ClampMax = "1"))
+	float SwordHitMoment = 0.5f;
+
+	/** Пауза между ударами, с (случайно в этих пределах). */
+	UPROPERTY(EditAnywhere, Category = "Enemy Weapon|Sword")
+	float AttackPauseMin = 0.5f;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy Weapon|Sword")
+	float AttackPauseMax = 1.3f;
+
+	/** Оглушение после попадания по врагу, с. */
+	UPROPERTY(EditAnywhere, Category = "Enemy Weapon|AI")
+	float HitStunTime = 0.45f;
+
+	/** Удары мечом (анимации Quaternius на Manny). */
+	UPROPERTY(EditAnywhere, Category = "Enemy Weapon|Sword")
+	TArray<TSoftObjectPtr<class UAnimSequenceBase>> SwordAnimations;
 
 protected:
 	virtual void BeginPlay() override;
@@ -88,6 +139,13 @@ private:
 	void BuildBow();
 	void UpdateBow(float DeltaTime);
 	void Shoot(const APawn* Target);
+	void UpdateAI(float DeltaTime);
+	void UpdateSword(float DeltaTime, APawn* Target, float Dist);
+	void UpdateArcherMovement(float DeltaTime, APawn* Target, float Dist);
+	void StopTemplateAI();
+	void FaceTarget(const APawn* Target, float DeltaTime, float Speed);
+	void SwordHit(APawn* Target);
+	class AAIController* GetAI() const;
 	bool HasLineOfSight(const APawn* Target, const FVector& From) const;
 	USceneComponent* MakeRoot(FName Socket, const FTransform& Offset);
 	UStaticMeshComponent* AddPart(USceneComponent* Root, const TCHAR* Name, UStaticMesh* Mesh, const FVector& Location, const FRotator& Rotation, const FVector& Scale, const FLinearColor& Color);
@@ -98,6 +156,16 @@ private:
 	bool bDead = false;
 	float ShotCooldown = 1.5f;
 	float AimRemaining = -1.f;
+
+	FName AttackSlot = TEXT("DefaultSlot");
+	bool bTemplateAIStopped = false;
+	float AttackElapsed = -1.f;   // < 0 — не бьём
+	bool bSwordHitDone = false;
+	int32 SwordComboIndex = 0;
+	float AttackPause = 0.5f;
+	float StunRemaining = 0.f;
+	float RepathTimer = 0.f;
+	TWeakObjectPtr<class UAnimMontage> AttackMontage;
 
 	UPROPERTY(Transient)
 	TObjectPtr<USceneComponent> WeaponRoot;
